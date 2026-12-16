@@ -22,15 +22,8 @@
       <small>v{{ version }}</small>
     </section>
     {% endif %}
-    <header class="mobile-app-bar" aria-label="Mobile app navigation">
-      <button class="mobile-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="mobileNavDrawer" data-mobile-menu-toggle>
-        <span class="mobile-menu-icon" aria-hidden="true"></span>
-      </button>
-      <a class="mobile-app-mark" href="/seasonal" aria-label="Weebarr home">
-        <img src="/static/img/weebarr-mark.svg?v={{ asset_version }}" alt="" aria-hidden="true" />
-      </a>
-    </header>
-    <div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+    {% import "navigation.html" as navigation %}
+    {{ navigation.mobile_header(page_name, asset_version) }}
     <div class="app-shell">
       <aside id="mobileNavDrawer" class="sidebar" aria-label="Weebarr navigation">
         <button class="mobile-drawer-close" type="button" aria-label="Close navigation" data-mobile-menu-close-button>
@@ -45,20 +38,7 @@
             <small>v{{ version }}</small>
           </span>
         </a>
-        <nav class="nav-list">
-          <a class="nav-item {{ 'active' if page_name == 'seasonal' else '' }}" href="/seasonal" title="Seasonal anime dashboard">
-            <span class="nav-glyph nav-glyph-seasonal" aria-hidden="true"></span>
-            Seasonal
-          </a>
-          <a class="nav-item {{ 'active' if page_name == 'requests' else 'muted' }}" href="/requests" title="Weebarr request history">
-            <span class="nav-glyph nav-glyph-requests" aria-hidden="true"></span>
-            Requests
-          </a>
-          <a class="nav-item {{ 'active' if page_name == 'settings' else 'muted' }}" href="/settings" title="Weebarr settings">
-            <span class="nav-glyph nav-glyph-settings" aria-hidden="true"></span>
-            Settings
-          </a>
-        </nav>
+        {{ navigation.links(page_name) }}
 
         <div class="sidebar-spacer"></div>
 

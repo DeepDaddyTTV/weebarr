@@ -115,6 +115,22 @@ def test_requests_page_renders(tmp_path):
     assert "Hide Requested" not in response.text
 
 
+@pytest.mark.parametrize("page", ["seasonal", "requests", "settings"])
+def test_mobile_navigation_matches_drawer(tmp_path, page):
+    client = authenticated_client(tmp_path)
+    html = client.get(f"/{page}").text
+    header = html.split('<header class="mobile-app-bar"', 1)[1].split("</header>", 1)[0]
+    drawer = html.split('<aside id="mobileNavDrawer"', 1)[1].split("</aside>", 1)[0]
+    assert 'aria-controls="mobileNavDrawer"' in header
+    for region in (header, drawer):
+        nav = region.split('<nav class="nav-list"', 1)[1].split("</nav>", 1)[0]
+        assert nav.count('aria-current="page"') == 1
+        for target in ("seasonal", "requests", "settings"):
+            link = nav.split(f'href="/{target}"', 1)[1].split("</a>", 1)[0]
+            assert target.title() in link
+            assert ('aria-current="page"' in link) == (page == target)
+
+
 def test_settings_page_renders(tmp_path):
     client = authenticated_client(tmp_path)
 
@@ -122,6 +138,10 @@ def test_settings_page_renders(tmp_path):
 
     assert response.status_code == 200
     assert "App Behavior" in response.text
+    assert "Right-side navigation" in response.text
+    preference = response.text.split('id="rightNavigation"', 1)[1].split(">", 1)[0]
+    assert "checked" not in preference
+    assert "name=" not in preference
     assert "Single-Admin Access" in response.text
     assert "Request Backend" in response.text
     assert "Strict Monitoring" in response.text

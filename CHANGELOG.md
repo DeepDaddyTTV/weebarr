@@ -2,6 +2,16 @@
 
 All notable changes to Weebarr will be documented in this file.
 
+## [0.3.3] - 2026-12-16
+
+### Added
+
+- Turn on **Right-side navigation** under **Settings → Weebarr → App Behavior** for quick access to Seasonal, Requests, Settings, and the full menu on iPhone Duo and other compact screens. The choice stays in the current browser or installed web app. It is off by default and leaves viewport sizing and orientation unchanged.
+
+### Fixed
+
+- Restored navigation on Seasonal and Requests between 901 and 1024 CSS pixels wide, including iPhone Duo's inner landscape view.
+
 ## [0.3.2] - 2026-12-16
 
 ### Fixed

@@ -1,6 +1,8 @@
 (function () {
   const themeChoiceKey = "weebarr-theme-choice";
   const legacyThemeChoiceKey = "weebarr-theme";
+  const rightNavigationKey = "weebarr-right-navigation";
+  const mobileNavigation = window.matchMedia("(max-width: 1024px)");
   const prefersLight = window.matchMedia("(prefers-color-scheme: light)");
   const state = {
     context: window.WEEBARR_THEME_CONTEXT || {
@@ -315,14 +317,43 @@
     const drawer = document.querySelector("#mobileNavDrawer");
     const backdrop = document.querySelector("[data-mobile-menu-close]");
     const closeButton = document.querySelector("[data-mobile-menu-close-button]");
+    const appBar = document.querySelector(".mobile-app-bar");
+    const main = document.querySelector("main");
     if (!toggle || !drawer || !backdrop) return;
 
+    const preference = document.querySelector("#rightNavigation");
+    const syncPreference = () => {
+      const enabled = localStorage.getItem(rightNavigationKey) === "true";
+      document.body.classList.toggle("right-navigation", enabled);
+      if (preference) preference.checked = enabled;
+    };
+    preference?.addEventListener("change", () => {
+      localStorage.setItem(rightNavigationKey, String(preference.checked));
+      syncPreference();
+    });
+    window.addEventListener("storage", (event) => {
+      if (event.key === rightNavigationKey || event.key === null) syncPreference();
+    });
+    window.addEventListener("pageshow", syncPreference);
+    syncPreference();
+
     const setOpen = (open) => {
+      const wasOpen = document.body.classList.contains("mobile-nav-open");
       document.body.classList.toggle("mobile-nav-open", open);
       toggle.setAttribute("aria-expanded", String(open));
       backdrop.hidden = !open;
+      drawer.inert = mobileNavigation.matches && !open;
+      if (appBar) appBar.inert = open;
+      if (main) main.inert = open;
+      if (open) {
+        drawer.scrollTop = 0;
+        closeButton?.focus({ preventScroll: true });
+      } else if (wasOpen && mobileNavigation.matches) {
+        toggle.focus({ preventScroll: true });
+      }
     };
 
+    setOpen(false);
     toggle.addEventListener("click", () => {
       setOpen(!document.body.classList.contains("mobile-nav-open"));
     });
@@ -336,11 +367,7 @@
         setOpen(false);
       }
     });
-    window.addEventListener("resize", () => {
-      if (window.matchMedia("(min-width: 901px)").matches) {
-        setOpen(false);
-      }
-    });
+    mobileNavigation.addEventListener("change", () => setOpen(false));
   }
 
   function bindMobileBrandBar() {
@@ -354,10 +381,9 @@
     }
 
     let pending = false;
-    const mobileQuery = window.matchMedia("(max-width: 900px)");
     const sync = () => {
       pending = false;
-      if (!mobileQuery.matches) {
+      if (!mobileNavigation.matches) {
         document.body.classList.remove("mobile-brand-compact");
         return;
       }
@@ -374,7 +400,7 @@
     sync();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
-    mobileQuery.addEventListener?.("change", schedule);
+    mobileNavigation.addEventListener("change", schedule);
   }
 
   async function bindVersionUpdateCard() {

@@ -1,0 +1,27 @@
+{% macro links(current_page, icons_only=false) %}
+<nav class="nav-list" aria-label="Main navigation">
+  {% for page, label, hint in [
+    ('seasonal', 'Seasonal', 'Seasonal anime dashboard'),
+    ('requests', 'Requests', 'Weebarr request history'),
+    ('settings', 'Settings', 'Weebarr settings')
+  ] %}
+  <a class="nav-item {{ 'active' if page == current_page else 'muted' }}" href="/{{ page }}" title="{{ hint }}"{% if page == current_page %} aria-current="page"{% endif %}>
+    <span class="nav-glyph nav-glyph-{{ page }}" aria-hidden="true"></span>
+    <span{% if icons_only %} class="sr-only"{% endif %}>{{ label }}</span>
+  </a>
+  {% endfor %}
+</nav>
+{% endmacro %}
+
+{% macro mobile_header(current_page, asset_version) %}
+<header class="mobile-app-bar" aria-label="Mobile app navigation">
+  <button class="mobile-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="mobileNavDrawer" data-mobile-menu-toggle>
+    <span class="mobile-menu-icon" aria-hidden="true"></span>
+  </button>
+  <a class="mobile-app-mark" href="/seasonal" aria-label="Weebarr home">
+    <img src="/static/img/weebarr-mark.svg?v={{ asset_version }}" alt="" aria-hidden="true" />
+  </a>
+  {{ links(current_page, icons_only=true) }}
+</header>
+<div class="mobile-menu-backdrop" data-mobile-menu-close hidden></div>
+{% endmacro %}

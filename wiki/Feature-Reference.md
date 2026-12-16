@@ -177,7 +177,11 @@ It also supports imported community themes using validated token JSON packs.
 
 Supported browsers can install Weebarr to the home screen using its PWA manifest and icons. The app still uses your hosted Weebarr URL and its responsive navigation.
 
-On iPhone Duo, the PWA does not add native right-side navigation. iOS and Safari control that area; Weebarr keeps its regular phone navigation and does not force a wider viewport. [WebKit's Duo guidance](https://webkit.org/blog/18486/) explains the current separation between web content and system controls.
+For an optional right-side Weebarr rail, open **Settings → Weebarr → App Behavior** and enable **Right-side navigation**. It applies immediately in windows 1024 CSS pixels wide or narrower and provides shortcuts to Seasonal, Requests, Settings, and the existing full menu.
+
+The preference is off by default and stored locally in the current browser or home-screen app. Enable it separately in Safari and the installed PWA if needed. Other phones retain their usual navigation unless you opt in there too. Seasonal and Requests navigation remains available across the 901 to 1024 CSS pixel range as well.
+
+Weebarr draws the rail inside the existing viewport. [WebKit's Duo guidance](https://webkit.org/blog/18486/) explains the separation between web content and system controls.
 
 ## Authentication
 
