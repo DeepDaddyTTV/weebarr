@@ -34,6 +34,10 @@ Use Safari for the most reliable iOS home-screen install.
 
 After that, open Weebarr from the new home-screen icon. It will use the mobile app shell with the centered logo, compact top bar, and full-screen navigation drawer.
 
+### iPhone Duo
+
+The PWA does not add native right-side navigation on iPhone Duo. iOS and Safari control that area; Weebarr keeps its regular responsive navigation and does not force a wider viewport or change navigation on other phones. [WebKit's Duo guidance](https://webkit.org/blog/18486/) explains the current separation between web content and system controls.
+
 ## Android
 
 Chrome and Edge both support installing Weebarr from the browser menu.

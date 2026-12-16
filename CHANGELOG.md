@@ -2,6 +2,17 @@
 
 All notable changes to Weebarr will be documented in this file.
 
+## [0.3.2] - 2026-12-16
+
+### Fixed
+
+- Summary cards now choose their column count from the available panel width, preventing labels and counts from overlapping beside the desktop detail panel.
+- Long summary labels and subtitles wrap within their own columns in both Seerr and Sonarr Direct, on Seasonal and Requests pages.
+
+### Docs
+
+- Documented responsive summary cards and iPhone Duo PWA platform limits. Existing phone navigation, viewport sizing, and PWA orientation settings are unchanged.
+
 ## [0.3.1] - 2026-10-01
 
 ### Fixed
