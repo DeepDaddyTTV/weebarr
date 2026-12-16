@@ -3980,6 +3980,8 @@ body[data-theme-palette="monochrome"] .rank-chip {
 }
 
 .settings-mobile-selector,
+.settings-toggle-row.navigation-preference,
+.mobile-app-bar .nav-list,
 .mobile-app-bar,
 .mobile-brand-hero,
 .mobile-menu-backdrop,
@@ -5234,21 +5236,6 @@ body[data-theme-palette="monochrome"] .rank-chip {
   .card-actions {
     width: 100%;
   }
-
-  body[data-page="seasonal"] .sidebar,
-  body[data-page="requests"] .sidebar {
-    display: none !important;
-  }
-
-  body[data-page="seasonal"] .app-shell,
-  body[data-page="requests"] .app-shell {
-    grid-template-columns: 1fr;
-  }
-
-  body[data-page="seasonal"] .main-panel,
-  body[data-page="requests"] .main-panel {
-    padding: 24px 18px 40px;
-  }
 }
 
 body.compact-preview .main-panel {
@@ -5447,7 +5434,7 @@ body.compact-preview .spotlight {
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1024px) {
   body.mobile-nav-open {
     overflow: hidden;
   }
@@ -5613,8 +5600,9 @@ body.compact-preview .spotlight {
     align-items: stretch;
     padding: 82px 18px max(18px, env(safe-area-inset-bottom));
     overflow-y: auto;
+    visibility: hidden;
     transform: translateX(-100%);
-    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 220ms;
     background:
       radial-gradient(circle at 18% 4%, var(--page-glow-a), transparent 25rem),
       radial-gradient(circle at 82% 0%, var(--page-glow-b), transparent 27rem),
@@ -5647,6 +5635,8 @@ body.compact-preview .spotlight {
   }
 
   body.mobile-nav-open .sidebar {
+    visibility: visible;
+    transition-delay: 0s;
     transform: translateX(0);
   }
 
@@ -5698,6 +5688,118 @@ body.compact-preview .spotlight {
   .access-card .connection-cta,
   .connection-card .connection-cta {
     display: inline-flex;
+  }
+
+  .settings-toggle-row.navigation-preference {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    cursor: pointer;
+  }
+
+  .navigation-preference small {
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  body.right-navigation {
+    --rail-space: calc(60px + env(safe-area-inset-right, 0px));
+    padding-right: var(--rail-space);
+  }
+
+  body.right-navigation[data-page] .mobile-app-bar {
+    position: fixed;
+    inset: 0 0 0 auto;
+    flex-direction: column;
+    gap: 10px;
+    width: var(--rail-space);
+    height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) env(safe-area-inset-right) max(8px, env(safe-area-inset-bottom)) 0;
+    overflow-y: auto;
+    justify-content: safe center;
+    background: linear-gradient(var(--panel), var(--panel-3));
+    border: 0;
+    border-left: 1px solid var(--line);
+    box-shadow: none;
+    backdrop-filter: blur(20px);
+  }
+
+  .right-navigation .mobile-app-mark {
+    display: none;
+  }
+
+  .right-navigation .mobile-brand-hero {
+    padding-top: 24px;
+  }
+
+  .right-navigation .mobile-app-bar .nav-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .right-navigation .mobile-app-bar :is(.nav-item, .mobile-menu-toggle) {
+    position: relative;
+    inset: auto;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .right-navigation .mobile-menu-toggle {
+    color: var(--cyan);
+  }
+
+  body.right-navigation:not(.mobile-nav-open) .sidebar {
+    transform: translateX(100%);
+  }
+
+  body.right-navigation .sidebar .mobile-drawer-close {
+    position: absolute;
+    left: auto;
+    right: max(14px, env(safe-area-inset-right));
+    transform: scaleX(-1);
+  }
+
+  .right-navigation .connection-modal {
+    z-index: 100;
+  }
+
+  .right-navigation .toast {
+    right: calc(var(--rail-space) + 12px);
+    max-width: calc(100% - var(--rail-space) - 24px);
+  }
+}
+
+@media (max-width: 900px) {
+  .right-navigation .season-pill,
+  .right-navigation .season-pill .ui-select-inline {
+    min-width: 0;
+  }
+
+  .right-navigation .season-year {
+    flex: 0 0 64px;
+    min-width: 0;
+    padding-inline: 4px;
+  }
+
+  .right-navigation .season-pill .ui-select-inline .ui-select-trigger {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  .right-navigation .season-pill .ui-select-inline .ui-select-value {
+    position: static;
+    flex: 0 1 auto;
+    max-width: none;
+    transform: none;
+  }
+
+  .right-navigation .season-pill .ui-select-chevron {
+    position: static;
+    flex-shrink: 0;
   }
 
   body[data-page="seasonal"] .main-panel,
@@ -5753,5 +5855,53 @@ body.compact-preview .spotlight {
 
   .settings-stack::before {
     content: none;
+  }
+}
+
+@media (max-width: 460px) {
+  .right-navigation :is(.settings-panel, .settings-subpanel, .settings-form, .form-grid, .form-grid label, .form-grid input) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .right-navigation :is(.settings-panel, .settings-subpanel) {
+    padding: 12px;
+  }
+
+  .right-navigation .panel-heading {
+    flex-wrap: wrap;
+  }
+
+  .right-navigation :is(.anime-sections, .anime-card, .inline-detail) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .right-navigation .inline-detail {
+    overflow-wrap: anywhere;
+    padding: 12px;
+  }
+
+  .right-navigation .bucket-heading {
+    flex-wrap: wrap;
+  }
+
+  .right-navigation .bucket-heading .meta {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 370px) {
+  .right-navigation .top-actions {
+    gap: 6px;
+  }
+
+  .right-navigation .season-pill .ui-select-chevron {
+    display: none;
+  }
+
+  body.right-navigation[data-page="seasonal"] .stat-card {
+    grid-template-columns: 50px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding-inline: 12px;
   }
 }

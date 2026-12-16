@@ -29,6 +29,7 @@ It is built for people who want a simple seasonal anime dashboard that plays nic
   - a Sonarr Direct request modal with season selection, monitor mode, search-on-add, and season-folder controls
 - **Expandable cast details** so character voice actors stay readable without overwhelming the spotlight or mobile card layout.
 - **Responsive mobile shell** with a centered first-load logo, animated full-screen navigation drawer, mobile Settings section picker, and installable PWA metadata.
+- **Optional right-side navigation** for iPhone Duo and other compact windows through **Settings → Weebarr → App Behavior**. It is off by default and saved only in the current browser or installed PWA. See the [setup guide](https://deepdaddyttv.github.io/weebarr/Install-App/#iphone-duo).
 - **Home-screen install support** for supported iOS and Android browsers using the included PWA manifest and app icons.
 - **Optional automation** for requesting selected seasonal groups on a saved schedule.
 - **Two-stage first-run setup** so access configuration and request-backend selection stay separate and intentional.

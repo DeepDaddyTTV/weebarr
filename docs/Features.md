@@ -228,11 +228,13 @@ On the mobile Seasonal page, the large centered Weebarr logo and version appear 
 
 On mobile Settings, the desktop tab row becomes a single section dropdown. Pick a section such as `Authentication`, `API`, or `Connections`, and Weebarr shows that panel using the full screen width.
 
+Seasonal and Requests navigation also remains available in windows from 901 to 1024 CSS pixels wide.
+
 Supported browsers can also install Weebarr to the home screen using the included PWA manifest and app icons. It is still a self-hosted web app, so your server or tunnel must remain reachable for live data and requests.
 
 For the exact iOS Safari and Android browser steps, see [Install as an App](Install-App.md).
 
-The same responsive navigation applies on iPhone Duo. See the [Duo platform note](Install-App.md#iphone-duo) for the limits of browser-powered navigation.
+An optional **Right-side navigation** preference is available under **Settings → Weebarr → App Behavior**. It applies immediately on this device in windows 1024 CSS pixels wide or narrower, with shortcuts to Seasonal, Requests, Settings, and the full menu. It is off by default, so ordinary phone navigation keeps its existing behavior. See the [iPhone Duo guide](Install-App.md#iphone-duo) for browser and PWA setup details.
 
 ## Login and Access
 

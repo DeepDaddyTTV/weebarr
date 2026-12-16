@@ -36,7 +36,16 @@ After that, open Weebarr from the new home-screen icon. It will use the mobile a
 
 ### iPhone Duo
 
-The PWA does not add native right-side navigation on iPhone Duo. iOS and Safari control that area; Weebarr keeps its regular responsive navigation and does not force a wider viewport or change navigation on other phones. [WebKit's Duo guidance](https://webkit.org/blog/18486/) explains the current separation between web content and system controls.
+You can enable Weebarr's own right-side navigation rail without changing the page viewport.
+
+1. Open **Settings → Weebarr → App Behavior**.
+2. Turn on **Right-side navigation**.
+
+The change applies immediately in windows 1024 CSS pixels wide or narrower. The rail offers shortcuts to **Seasonal**, **Requests**, and **Settings**, plus the existing full navigation menu.
+
+This preference is off by default and saved locally in the current browser or home-screen app. Enable it separately in Safari and the installed PWA if needed. Other phones keep their original navigation unless you enable the preference there too.
+
+The rail is part of Weebarr and does not replace the native iOS or Safari controls described in [WebKit's Duo guidance](https://webkit.org/blog/18486/).
 
 ## Android
 
