@@ -1801,7 +1801,7 @@ h1 {
 .stats-grid {
   display: grid;
   grid-area: stats;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: 16px;
 }
 
@@ -1868,6 +1868,7 @@ body[data-page="seasonal"] .stat-card {
   align-content: center;
   gap: 4px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 body[data-page="seasonal"] .stat-copy {
@@ -2083,7 +2084,7 @@ body[data-page="seasonal"] .stat-card strong {
 body[data-page="seasonal"] .stat-card small {
   font-size: 11px;
   line-height: 1.2;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .filter-panel {
@@ -4825,10 +4826,6 @@ body[data-theme-palette="monochrome"] .rank-chip {
 
   .poster img {
     height: 150px;
-  }
-
-  .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .stat-card {

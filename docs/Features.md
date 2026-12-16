@@ -24,6 +24,8 @@ You can use it to:
 - sort the list
 - see how many titles are requestable, tracked, requested, or airing soon
 
+The summary cards adapt to the dashboard space available. Labels and subtitles wrap within their own area so they stay separate from the counts. Narrow phone layouts keep the cards in a single column.
+
 ## Seasonal Buckets
 
 Weebarr groups anime into simple quality buckets:
@@ -229,6 +231,8 @@ On mobile Settings, the desktop tab row becomes a single section dropdown. Pick 
 Supported browsers can also install Weebarr to the home screen using the included PWA manifest and app icons. It is still a self-hosted web app, so your server or tunnel must remain reachable for live data and requests.
 
 For the exact iOS Safari and Android browser steps, see [Install as an App](Install-App.md).
+
+The same responsive navigation applies on iPhone Duo. See the [Duo platform note](Install-App.md#iphone-duo) for the limits of browser-powered navigation.
 
 ## Login and Access
 
