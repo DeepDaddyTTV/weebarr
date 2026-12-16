@@ -20,6 +20,8 @@ It provides:
   - `Bingeable`
   - `Filler`
 
+On Seasonal and Requests, **Refresh** reads **Loading…** while Weebarr looks up the selected season. You can change filters or resize the window while you wait. If the lookup fails, check your connection and tap **Refresh** to try again.
+
 The summary cards adapt to the dashboard space available. Labels and subtitles wrap within their own area so they stay separate from the counts. Narrow phone layouts keep the cards in a single column.
 
 Each anime card can show:

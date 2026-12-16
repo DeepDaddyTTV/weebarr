@@ -2,6 +2,13 @@
 
 All notable changes to Weebarr will be documented in this file.
 
+## [0.3.4] - 2026-12-16
+
+### Fixed
+
+- Seasonal and Requests now show **Loading…** in the refresh control while a season loads. Folding, resizing, and filtering keep loading and error messages visible until results arrive or you retry.
+- Switching seasons quickly no longer lets a slower response replace the current season.
+
 ## [0.3.3] - 2026-12-16
 
 ### Added
