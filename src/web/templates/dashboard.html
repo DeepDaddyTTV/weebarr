@@ -104,7 +104,7 @@
               <input id="yearInput" class="season-year" aria-label="Year" type="number" min="1970" max="2100" value="{{ default_year }}" />
             </div>
             <button id="nextSeasonBtn" class="icon-btn" type="button" aria-label="Next season" title="Next season">›</button>
-            <button id="refreshBtn" class="refresh-btn" type="button" title="Refresh seasonal data"><span class="action-btn-icon action-btn-icon-refresh" aria-hidden="true"></span><span>Refresh</span></button>
+            <button id="refreshBtn" class="refresh-btn" type="button" title="Refresh seasonal data"><span class="action-btn-icon action-btn-icon-refresh" aria-hidden="true"></span><span id="refreshLabel">Refresh</span></button>
             {% if page_name == "seasonal" %}
             <button id="scanBtn" class="refresh-btn scan-btn" type="button" title="Scan enabled automation buckets for this season"><span class="action-btn-icon action-btn-icon-scan" aria-hidden="true"></span><span>Scan</span></button>
             {% endif %}

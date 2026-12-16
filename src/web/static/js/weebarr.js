@@ -2,6 +2,7 @@ const state = {
   view: window.WEEBARR_PAGE || "seasonal",
   season: window.WEEBARR_DEFAULT_SEASON || "SPRING",
   year: window.WEEBARR_DEFAULT_YEAR || new Date().getFullYear(),
+  seasonStatus: "loading",
   items: [],
   selectedId: null,
   query: "",
@@ -31,6 +32,7 @@ const els = {
   prevSeason: document.querySelector("#prevSeasonBtn"),
   nextSeason: document.querySelector("#nextSeasonBtn"),
   refresh: document.querySelector("#refreshBtn"),
+  refreshLabel: document.querySelector("#refreshLabel"),
   scan: document.querySelector("#scanBtn"),
   filterButton: document.querySelector("#filterBtn"),
   filterMenu: document.querySelector("#filterMenu"),
@@ -1187,6 +1189,8 @@ function renderSpotlight(item) {
 }
 
 function renderAll() {
+  // A resize or filter change must not replace a pending load or a failed lookup.
+  if (state.seasonStatus !== "ready") return;
   const filteredItems = visibleItems();
   const selected = syncSelectedItem(filteredItems);
   renderSections(filteredItems);
@@ -1216,19 +1220,34 @@ function setFilterOpen(open) {
   els.filterButton.setAttribute("aria-expanded", String(open));
 }
 
+let seasonLoadId = 0;
+
 async function loadSeason() {
-  els.sections.innerHTML = `<div class="loading">Loading ${state.season.toLowerCase()} ${state.year} anime from AniList, Jikan, and ${activeRequestBackendName()}...</div>`;
+  const loadId = ++seasonLoadId;
+  state.seasonStatus = "loading";
+  els.refresh.setAttribute("aria-busy", "true");
+  els.refreshLabel.textContent = "Loading…";
+  els.spotlight.hidden = true;
+  els.sections.innerHTML = `<div class="loading" role="status">Loading ${state.season.toLowerCase()} ${state.year} anime from AniList, Jikan, and ${activeRequestBackendName()}...</div>`;
   try {
     const url = `/api/seasonal?season=${encodeURIComponent(state.season)}&year=${encodeURIComponent(state.year)}&perPage=48`;
     const response = await fetch(url);
     if (!response.ok) throw new Error(await response.text());
     const data = await response.json();
+    if (loadId !== seasonLoadId) return;
+    state.seasonStatus = "ready";
     state.items = data.items || [];
     renderStats(data.stats || {});
     renderAll();
   } catch (error) {
-    els.sections.innerHTML = `<div class="empty-state">Failed to load seasonal anime. ${escapeHtml(error.message)}</div>`;
-    renderSpotlight(null);
+    if (loadId !== seasonLoadId) return;
+    state.seasonStatus = "error";
+    els.sections.innerHTML = `<div class="empty-state" role="alert">Failed to load seasonal anime. ${escapeHtml(error.message)}</div>`;
+  } finally {
+    if (loadId === seasonLoadId) {
+      els.refresh.removeAttribute("aria-busy");
+      els.refreshLabel.textContent = "Refresh";
+    }
   }
 }
 
