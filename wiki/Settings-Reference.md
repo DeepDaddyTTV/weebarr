@@ -1,200 +1,134 @@
-# Settings Reference
+# Settings reference
 
-## Tabs
+What each Weebarr setting does, what it starts as, and where it is saved.
 
-The Settings page is organized into four tabs:
+Settings has 5 tabs: **Weebarr**, **Automation**, **Authentication**, **API**, and **Connections**. On mobile, a single **Settings Section** dropdown replaces the tabs.
 
-- `Weebarr`
-- `Automation`
-- `Authentication`
-- `Connections`
+## Weebarr
 
-## Weebarr Tab
+| Setting | What it does | Default |
+| --- | --- | --- |
+| **Right-side navigation** | Adds shortcuts along the right edge in windows 1024 CSS pixels wide or narrower. Saved in the current browser or home-screen app. | Off |
+| **Theme Mode** | Switches this browser between **Dark**, **System**, and **Light**. | **Dark** |
+| **Named Theme** | Sets the palette for the whole instance: **Neon Lights**, **Monochrome**, **Color Picker**, or an imported theme. | **Neon Lights** |
+| **Import Theme From URL** | Imports a theme from a direct link to a `theme.json` file. | None |
+| **Import Theme Zip** | Imports a theme from a `.zip` file that contains `theme.json`. | None |
+| **Content Filter** | **Hide NSFW** hides titles AniList marks as adult-only. **Show all** keeps them. | **Hide NSFW** |
+| **Strict Monitoring** | Marks a later season as `Season Missing` in Seerr unless that season is explicitly available or requested. It does not change Sonarr Direct states. | Off |
 
-The Weebarr tab controls app-level behavior.
+> [!NOTE]
+> Theme imports accept validated token manifests only. CSS and scripts are not supported.
 
-### Theme Mode
+With **Strict Monitoring** off, a later season can count as `Partially Available` when Seerr already has the base show.
 
-Theme mode is browser-local.
+## Automation
 
-Options:
+Automation requests seasonal titles for you, one popularity group at a time.
 
-- `Dark`
-- `System`
-- `Light`
+| Setting | What it does | Default |
+| --- | --- | --- |
+| **Auto-Request Buckets** | Chooses which popularity groups automation can request: **S-Tier**, **Canon**, **Bingeable**, and **Filler**. | All off |
+| **Days** | Days between scheduled scans, from `0` to `365`. | `30` |
+| **Hours** | Extra hours between scheduled scans, from `0` to `23`. | `0` |
 
-This affects the current browser only.
+**Days** and **Hours** cannot both be `0`.
 
-### Named Theme
+> [!WARNING]
+> **Scan Now** ignores the schedule and places real requests for eligible titles in the enabled groups.
 
-Named theme is instance-level.
+When you enable the first group, Weebarr asks whether to start with the current season.
 
-Built-in options:
+### What automation requests
 
-- `Neon Lights`
-- `Monochrome`
-- `Color Picker`
+Automation requests a title only when the active backend marks it as requestable.
 
-Imported themes also appear here after a successful import.
+| Status | Seerr | Sonarr Direct |
+| --- | --- | --- |
+| `Missing` | Requested | Requested |
+| `Season Missing` | Requested | Not used |
+| `In Library` | Not used | Requested |
+| `Partially Available` | Skipped | Requested |
+| `Requested` | Skipped | Not used |
+| `Available` | Skipped | Skipped |
+| `Blocklisted` | Skipped | Not used |
+| `No Seerr match` or `No Sonarr match` | Skipped | Skipped |
 
-### Theme Import
+The summary below the form shows the enabled groups, scan interval, last scan, and last processed season.
 
-Supported import methods:
+## Authentication
 
-- direct URL to a `theme.json`
-- `.zip` file containing a valid `theme.json`
+Weebarr has one admin. You can sign in with a local account, Plex, or both.
 
-The importer only accepts validated token manifests, not raw CSS or scripts.
+| Setting | What it does | Default |
+| --- | --- | --- |
+| **Username** | Names the local account. | Not set |
+| **Password** | Sets the local password. Use at least 8 characters. | Not set |
+| **Confirm Password** | Must match **Password**. | Not set |
 
-### Content Filter
+Saving a local account keeps Plex sign-in working. If both are configured, the sign-in page offers both.
 
-Controls whether AniList adult-only titles are hidden.
+## API
 
-Options:
+The automation API key is for scripts and other tools. It only allows health checks, seasonal reads, character reads, and request creation.
 
-- `Hide NSFW`
-- `Show all`
+| Action | What it does | Default |
+| --- | --- | --- |
+| **Generate API Key** | Creates the key and shows it once. | No key |
+| **Regenerate API Key** | Replaces the key. The old one stops working. | Not applicable |
 
-### Strict Monitoring
+> [!TIP]
+> Copy the new key right away. After that, Weebarr only shows a masked preview.
 
-Strict Monitoring changes how sequel seasons are classified.
+## Connections
 
-When disabled:
+| Setting | What it does | Default |
+| --- | --- | --- |
+| **Active Backend** | Sends requests through **Seerr** or **Sonarr Direct**. Requests, automation, and statuses follow this choice. | **Seerr** |
 
-- later seasons can count as partially available when the base show is already tracked in Seerr
+Weebarr keeps the saved settings for both backends, so you can switch back without entering them again.
 
-When enabled:
+### Seerr settings
 
-- later seasons without explicit coverage can become `Season Missing`
-
-## Automation Tab
-
-The Automation tab controls seasonal auto-request behavior.
-
-### Enabled Buckets
-
-Each seasonal group can be enabled or disabled:
-
-- `S-Tier`
-- `Canon`
-- `Bingeable`
-- `Filler`
-
-### Scan Cadence
-
-Automation cadence is stored as:
-
-- `Days`
-- `Hours`
-
-Rules:
-
-- days range: `0-365`
-- hours range: `0-23`
-- `0 days / 0 hours` is invalid
-
-### Scan Actions
-
-Automation supports:
-
-- `Save Automation`
-- `Scan Now`
-
-When enabling automation for the first time, Weebarr can optionally begin with the current season immediately.
-
-### Automation Summary
-
-The panel tracks:
-
-- last scan time
-- last processed season
-- last processed year
-- current cadence
-
-## Authentication Tab
-
-The Authentication tab manages single-admin access.
-
-### Local Account
-
-Local access uses:
-
-- username
-- password
-
-Passwords must match confirmation and meet the minimum length rule enforced by the backend.
-
-### Plex Auth
-
-Plex auth can be used alone or alongside local auth.
-
-When both are configured:
-
-- either sign-in path can be used
-
-## Connections Tab
-
-The Connections tab controls Seerr integration.
-
-### Required Inputs
-
-- Seerr Base URL
-- API Key
-
-### Optional Overrides
-
-- Request Seasons
-- Sonarr Server ID
-- Force Series Type
-- Force Quality Profile
-- Quality Profile ID
-- Root Folder
-- Language Profile ID
-- Request User ID
-- Tags
-
-### Request Seasons
-
-Controls how Weebarr resolves season-specific titles:
-
-- `all`
-- `first`
-- `latest`
-
-### Force Series Type
-
-Use this only if you need to override Seerr's default anime series type.
-
-Options:
-
-- `Use Seerr default`
-- `Standard`
-- `Anime / Absolute`
-- `Daily`
-
-### Force Quality Profile
-
-If enabled, a profile ID must be supplied.
-
-If disabled:
-
-- Weebarr uses Seerr's current anime/default request profile behavior
-
-### Live Connection
-
-The live connection summary shows the currently stored effective integration values.
-
-## Persistence Model
-
-Settings are persisted to the mounted Weebarr config volume as JSON.
-
-Theme mode remains browser-local, but instance settings such as:
-
-- named theme
-- strict monitoring
-- automation cadence
-- Seerr overrides
-- auth mode
-
-are stored server-side.
-
+| Setting | What it does | Default |
+| --- | --- | --- |
+| **Seerr Base URL** | Address Weebarr uses to reach Seerr. Required. | Not set |
+| **API Key** | Your Seerr API key. Required. Leave it blank later to keep the saved key. | Not set |
+| **Request Seasons** | Seasons to request when a title has no specific season: all, first, or latest. | All seasons |
+| **Sonarr Server ID** | Picks a specific Sonarr server in Seerr. | Seerr default |
+| **Force Series Type** | Overrides the series type: **Standard**, **Anime / Absolute**, or **Daily**. | **Use Seerr default** |
+| **Force Quality Profile** | Uses **Profile ID** instead of Seerr's anime profile. | Off |
+| **Profile ID** | Quality profile to use when **Force Quality Profile** is on. | Not set |
+| **Root Folder** | Overrides the root folder sent with requests. | Seerr default |
+| **Language Profile ID** | Overrides the language profile. | Seerr default |
+| **Request User ID** | Creates requests as a specific Seerr user. | Not set |
+| **Tag IDs** | Comma-separated Sonarr tag IDs to attach. | Seerr default |
+
+### Sonarr Direct settings
+
+1. Choose `http` or `https`.
+2. Enter the Sonarr host and port. The usual port is `8989`.
+3. Enter the Sonarr API key.
+4. Choose **Validate Sonarr**. Weebarr loads the live folders and profiles.
+5. Set the request defaults below, then save.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| **Root Folder** | Where Sonarr puts new series. Required. | Not set |
+| **Quality Profile** | Quality profile for new series. Required. | Not set |
+| **Series Type** | **Anime / Absolute**, **Standard**, or **Daily**. Required. | **Anime / Absolute** |
+| **Default Monitor Mode** | Which episodes Sonarr monitors. | **All episodes** |
+| **Search On Add** | Searches as soon as a title is added or updated. | On |
+| **Season Folder** | Uses season folders. | On |
+| **Language Profile** | Only needed if your Sonarr still uses language profiles. | Sonarr default |
+| **Tag IDs** | Comma-separated Sonarr tag IDs to attach. | None |
+
+If you change the scheme, host, port, or API key, validate again before you save.
+
+## Where settings are saved
+
+Weebarr saves settings, sign-in details, imported themes, request history, and manual matches as JSON in the mounted `/config` folder. **Theme Mode** and **Right-side navigation** stay in the browser.
+
+> [!TIP]
+> Back up `/config` before you update.
+
+Next: [Troubleshooting](Troubleshooting.md)

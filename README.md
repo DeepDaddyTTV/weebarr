@@ -1,15 +1,18 @@
 <div align="center">
 
-<img src="src/web/static/img/weebarr-wordmark.png" alt="Weebarr wordmark" width="520"/>
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="src/web/static/img/weebarr-wordmark-light.png"/>
+  <img src="src/web/static/img/weebarr-wordmark.png" alt="Weebarr" width="520"/>
+</picture>
 
 **Seasonal anime discovery and request dashboard for Seerr or Sonarr Direct**
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![Docker](https://img.shields.io/badge/docker-ready-brightgreen.svg)](https://www.docker.com/)
-[![GHCR](https://img.shields.io/badge/image-ghcr.io%2Fdeepdaddyttv%2Fweebarr-blue)](https://github.com/DeepDaddyTTV/weebarr/pkgs/container/weebarr)
-[![Docker Hub](https://img.shields.io/badge/image-docker.io%2Fdeepdaddyttv%2Fweebarr-2496ED)](https://hub.docker.com/repository/docker/deepdaddyttv/weebarr/general)
-[![Wiki](https://img.shields.io/badge/wiki-GitHub%20Pages-00C8FF)](https://deepdaddyttv.github.io/weebarr/)
+[![Version](https://img.shields.io/github/v/release/DeepDaddyTTV/weebarr?label=version&color=b466ff&labelColor=050911)](https://github.com/DeepDaddyTTV/weebarr/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-b466ff?labelColor=050911)](LICENSE)
+[![Checks](https://img.shields.io/github/actions/workflow/status/DeepDaddyTTV/weebarr/ci.yml?branch=main&label=checks&labelColor=050911)](https://github.com/DeepDaddyTTV/weebarr/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-28c7ff?labelColor=050911)](https://deepdaddyttv.github.io/weebarr/)
+[![Docker Hub](https://img.shields.io/badge/image-Docker%20Hub-28c7ff?labelColor=050911)](https://hub.docker.com/r/deepdaddyttv/weebarr)
+[![GHCR](https://img.shields.io/badge/image-GHCR-28c7ff?labelColor=050911)](https://github.com/DeepDaddyTTV/weebarr/pkgs/container/weebarr)
 
 </div>
 
@@ -31,7 +34,7 @@ It is built for people who want a simple seasonal anime dashboard that plays nic
 - **Responsive mobile shell** with a centered first-load logo, animated full-screen navigation drawer, mobile Settings section picker, and installable PWA metadata.
 - **Optional right-side navigation** for iPhone Duo and other compact windows through **Settings → Weebarr → App Behavior**. It is off by default and saved only in the current browser or installed PWA. See the [setup guide](https://deepdaddyttv.github.io/weebarr/Install-App/#iphone-duo).
 - **Home-screen install support** for supported iOS and Android browsers using the included PWA manifest and app icons.
-- **Optional automation** for requesting selected seasonal groups on a saved schedule.
+- **Optional automation** for requesting selected popularity groups on a saved schedule.
 - **Two-stage first-run setup** so access configuration and request-backend selection stay separate and intentional.
 - **Single-admin access** with local login, Plex login, or both.
 - **Theme support** with built-in themes and safe token-based theme imports.
@@ -44,7 +47,7 @@ It is built for people who want a simple seasonal anime dashboard that plays nic
   <img src="docs/assets/img/light-mode.jpeg" alt="Weebarr dashboard in light mode" width="100%"/>
 </p>
 
-<p align="center"><em>Dark mode</em> and <em>light mode</em> dashboard captures from the live app.</p>
+<p align="center"><em>Dark mode</em> and <em>light mode</em> dashboard in v0.3.4, shown with sample data.</p>
 
 ## Getting Started
 
@@ -119,7 +122,7 @@ Downloads and setup notes live here:
 
 The full documentation site is published from the repo `docs/` folder to GitHub Pages:
 
-- [Docker Hub](https://hub.docker.com/repository/docker/deepdaddyttv/weebarr/general)
+- [Docker Hub](https://hub.docker.com/r/deepdaddyttv/weebarr)
 - [GitHub Repository](https://github.com/DeepDaddyTTV/weebarr)
 - [GitHub Releases](https://github.com/DeepDaddyTTV/weebarr/releases)
 - [Documentation Home](https://deepdaddyttv.github.io/weebarr/)
@@ -200,13 +203,13 @@ pytest tests/unit
 
 ## Support
 
-Before opening an issue, check the [Troubleshooting](https://deepdaddyttv.github.io/weebarr/Troubleshooting) page. It covers the common gremlins: Seerr connection problems, missing matches, automation not running, theme import failures, Plex login issues, and first-run setup behavior.
+Before opening an issue, check the [Troubleshooting](https://deepdaddyttv.github.io/weebarr/Troubleshooting) page. It covers Seerr or Sonarr connection problems, missing matches, automation not running, theme import failures, Plex login issues, and first-run setup behavior.
 
-Bug reports and feature requests can be submitted through GitHub Issues.
+Bug reports and feature requests go in [GitHub Issues](https://github.com/DeepDaddyTTV/weebarr/issues).
 
 If Weebarr has been useful, you can support the project here:
 
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-BD5FFF?style=for-the-badge&logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/DeepDaddyTTV)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-B466FF?style=for-the-badge&logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/DeepDaddyTTV)
 
 ## License
 

@@ -1,8 +1,13 @@
-# Update Container
+# Update the container
+
+How to move to a newer Weebarr image and keep your settings.
 
 When Weebarr detects that Docker Hub has a newer published image than the container you are running, it can show a yellow **New version available!** card in the sidebar. Clicking that card opens the update guide.
 
 ## Safe Update Flow
+
+> [!WARNING]
+> Keep the same `/config` mount. Without it, Weebarr starts as a new install.
 
 1. Back up the mounted `/config` data.
 2. Pull the latest `deepdaddyttv/weebarr` image.
@@ -59,3 +64,5 @@ Then verify:
 - the Seasonal page loads cleanly
 - the selected request backend still connects
 - backend validation still passes in Settings if you rerun it
+
+Next: [Troubleshooting](Troubleshooting.md)

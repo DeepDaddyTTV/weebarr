@@ -26,7 +26,7 @@ Weebarr brings together:
 - a simple login system
 - optional Plex auth login
 - themes
-- optional automation for requesting seasonal anime by bucket
+- optional automation for requesting seasonal anime by popularity group
 - a responsive mobile layout with an installable app-style PWA shell
 - native desktop launcher builds for Windows, macOS, and Linux that open the local web UI in your browser
 
@@ -37,7 +37,7 @@ In plain English: Weebarr helps you answer, “What anime is airing, do I alread
 - [GitHub Repository](https://github.com/DeepDaddyTTV/weebarr)
 - [GitHub Releases](https://github.com/DeepDaddyTTV/weebarr/releases)
 - [GitHub Pages Docs](https://deepdaddyttv.github.io/weebarr/)
-- [Docker Hub Image](https://hub.docker.com/repository/docker/deepdaddyttv/weebarr/general)
+- [Docker Hub Image](https://hub.docker.com/r/deepdaddyttv/weebarr)
 
 ## Pages in This Wiki
 
@@ -92,13 +92,13 @@ If this is your first time setting up Weebarr, use this order:
 4. Choose `Seerr` or `Sonarr Direct`.
 5. If you choose `Sonarr Direct`, choose `http` or `https`, enter the Sonarr host and port (default `8989`), then validate the API key so Weebarr can load the live folder and profile dropdowns before you save the backend settings. You can still use `Skip Setup` if you want to finish backend config later in **Settings**.
 6. Use the test action if needed, then open the **Seasonal** page.
-7. Request titles manually, or enable automation later after you understand the buckets.
+7. Request titles manually, or enable automation later after you understand the popularity groups.
 
 ## Main Ideas
 
 ### Seasonal
 
-The Seasonal page is the main screen. It shows current or selected seasonal anime and groups them into buckets such as `S-Tier`, `Canon`, `Bingeable`, and `Filler`.
+The Seasonal page is the main screen. It shows current or selected seasonal anime and sorts them into 4 popularity groups: `S-Tier`, `Canon`, `Bingeable`, and `Filler`.
 
 ### Requests
 
@@ -110,7 +110,7 @@ Weebarr checks the active request backend and tries to show whether a title is a
 
 ### Automation
 
-Automation can request shows for you based on the buckets you choose. It intentionally skips titles that are already requested or already available.
+Automation can request shows for you based on the popularity groups you choose. It only requests titles the active backend marks as requestable.
 
 ### Settings
 

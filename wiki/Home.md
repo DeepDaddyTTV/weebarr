@@ -1,6 +1,13 @@
 # Weebarr Wiki
 
-This wiki is the repo-side reference set for Weebarr. It is meant to explain what the app does, how to deploy it, how each settings area behaves, and what the API surface looks like.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DeepDaddyTTV/weebarr/main/src/web/static/img/weebarr-wordmark-light.png">
+  <img src="https://raw.githubusercontent.com/DeepDaddyTTV/weebarr/main/src/web/static/img/weebarr-wordmark.png" alt="Weebarr" width="420">
+</picture>
+
+Seasonal anime discovery and request dashboard for Seerr or Sonarr Direct
+
+Weebarr helps you see what is airing, check what you already have or requested, and send new anime requests through either Seerr or Sonarr Direct. This wiki explains what the app does, how to deploy it, how each settings area behaves, and what the API offers.
 
 ## Pages
 
@@ -30,9 +37,9 @@ Weebarr is a seasonal anime dashboard for self-hosted libraries. It combines:
 - `Seasonal`: Browse seasonal anime grouped into `S-Tier`, `Canon`, `Bingeable`, and `Filler`.
 - `Requests`: See only requests created through Weebarr.
 - `Backends`: Choose the Seerr flow or the Sonarr Direct flow and understand what each one changes.
-- `Settings`: Configure Weebarr behavior, automation, authentication, and request-backend settings.
-- `Availability`: Weebarr classifies anime with backend-aware states such as `Available`, `Partially Available`, `Requested`, `In Library`, `Missing`, `Season Missing`, `No Seerr match`, or `No Sonarr match`.
-- `Automation`: Optionally auto-request selected seasonal buckets on a schedule.
+- `Settings`: Configure Weebarr behavior, automation, authentication, the automation API key, and request-backend connections.
+- `Availability`: Weebarr classifies anime with backend-aware states such as `Available`, `Partially Available`, `Requested`, `In Library`, `Missing`, `Season Missing`, `Blocklisted`, `No Seerr match`, or `No Sonarr match`.
+- `Automation`: Optionally auto-request selected popularity groups on a schedule. What counts as requestable depends on the active backend.
 
 ## Recommended Reading Order
 

@@ -1,4 +1,6 @@
-# Other Deployment Options
+# Other deployment options
+
+How to run Weebarr with Docker Engine, Portainer, a reverse proxy, a tunnel, or plain Python.
 
 If you want to skip Docker entirely and install Weebarr like a local desktop app, use [Native Desktop Installers](Deployment-Native-Installers.md). That path covers the Windows `.exe`, macOS `.dmg`, and Linux package releases that start Weebarr locally and open the browser for you.
 
@@ -91,6 +93,8 @@ Regardless of platform:
 2. pull the new image
 3. recreate the container
 4. verify `/api/health`
-5. confirm the UI and Seerr integration still work
+5. confirm the UI loads and the active request backend still connects
 
 For a dedicated update walkthrough, use [Update Container](Update-Container.md). The sidebar warning card opens that page automatically when a newer Docker Hub image is available.
+
+Next: [Backends](Backends.md)

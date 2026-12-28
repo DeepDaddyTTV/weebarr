@@ -1,4 +1,6 @@
-# Feature Reference
+# Feature reference
+
+What each page, status, badge, and automation rule in Weebarr does.
 
 ## Seasonal Page
 
@@ -14,11 +16,11 @@ It provides:
   - already requested/tracked titles
   - airing soon
 - Filters for text search, status, season, and sort order
-- Seasonal grouping buckets:
-  - `S-Tier`
-  - `Canon`
-  - `Bingeable`
-  - `Filler`
+- Popularity groups, ranked by AniList popularity:
+  - `S-Tier`: ranks 1 through 10
+  - `Canon`: ranks 11 through 20
+  - `Bingeable`: ranks 21 through 30
+  - `Filler`: everything below rank 30
 
 On Seasonal and Requests, **Refresh** reads **Loading…** while Weebarr looks up the selected season. You can change filters or resize the window while you wait. If the lookup fails, check your connection and tap **Refresh** to try again.
 
@@ -108,16 +110,20 @@ Seerr uses these states:
   - No request or usable tracked presence exists yet.
 - `Season Missing`
   - Used when strict monitoring is enabled and a later season is not explicitly covered.
+- `Blocklisted`
+  - The title is blocklisted in Seerr, so Weebarr does not offer a request.
 - `No Seerr match`
   - Weebarr could not confidently map the title to Seerr/TMDb.
 
 Sonarr Direct uses:
 
 - `Available`: target season coverage is sufficiently available.
-- `Partially Available`: some target coverage exists.
-- `In Library`: the series is tracked, but target coverage is not sufficiently available.
+- `Partially Available`: some target coverage exists. You can still request the rest.
+- `In Library`: the series is tracked, but target coverage is not sufficiently available. You can still request it.
 - `Missing`: the matched series is not in Sonarr yet and can be added.
 - `No Sonarr match`: lookup did not produce a confident usable candidate.
+
+Either backend can show `Manual match unavailable` when a saved manual match no longer resolves. Requests stay off for that title until you use `Change match` or `Reset match`.
 
 ## Audio Badges
 
@@ -146,9 +152,9 @@ Saving a manual match does not submit a request. The normal request action uses 
 
 ## Automation
 
-Automation lets you auto-request seasonal titles by bucket.
+Automation lets you auto-request seasonal titles by popularity group. The app calls these groups buckets.
 
-Buckets:
+Popularity groups:
 
 - `S-Tier`
 - `Canon`
@@ -157,11 +163,16 @@ Buckets:
 
 Rules:
 
-- only `Missing` and `Season Missing` titles are requestable by automation
-- already-requested or already-tracked titles are skipped
+- automation requests a title only when the active backend marks it as requestable
+- in Seerr, that means `Missing` and `Season Missing`
+- in Sonarr Direct, that means `Missing`, `In Library`, and `Partially Available`
+- everything else is skipped, including `Requested`, `Available`, `Blocklisted`, unmatched titles, and, in Seerr, `Partially Available`
 - scans can run:
   - manually
   - on a saved cadence
+
+> [!WARNING]
+> **Scan** and **Scan Now** place real requests for eligible titles in the enabled groups.
 
 ## Themes
 
@@ -205,3 +216,5 @@ Weebarr supports:
 - optional automation API key
 - limited API key scope
 - rate limiting for setup/login/Plex auth starts
+
+Next: [Settings reference](Settings-Reference.md)

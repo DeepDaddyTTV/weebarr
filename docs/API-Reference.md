@@ -25,14 +25,15 @@ Health and config routes are read-only. Settings changes require an authenticate
 
 When writing scripts, expect normal HTTP status codes:
 
-- `200` or `201`: success
+- `200`: success
 - `400`: invalid input
 - `401`: missing or invalid authentication
 - `403`: access is not permitted for the supplied credential
 - `404`: anime or backend catalog entry not found
 - `409`: already requested or conflict
 - `422`: input validation failed
-- `502`: upstream metadata source failed
+- `429`: too many setup or sign-in attempts
+- `502`: upstream service failed
 - `503`: the active request backend is not configured or unavailable
 
 ## UI Routes
@@ -131,7 +132,7 @@ Use this for uptime checks.
 
 ### `GET /api/config`
 
-Returns public runtime config used by the frontend.
+Returns runtime config used by the frontend. It needs a signed-in session.
 
 This can include:
 
@@ -250,7 +251,8 @@ Payload may include:
 
 - `season`
 - `year`
-- `force`
+
+A manual scan always ignores the saved cadence. It can create real requests in the active backend.
 
 ### `POST /api/themes/import/url`
 
@@ -333,16 +335,16 @@ In Sonarr Direct mode, the payload can also include an `options` object with:
 
 The automation API key is intended for safer external use.
 
-Typical uses include:
+Send it in an `X-API-Key` header or as a Bearer token. It works only for:
 
 - health checks
-- config reads
 - seasonal reads
 - character reads
 - request creation
 
-Do not assume the automation API key can manage:
+The key gets a `403` from other API routes, including:
 
+- config reads
 - first-run setup
 - auth state
 - settings writes

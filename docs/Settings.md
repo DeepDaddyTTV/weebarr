@@ -26,6 +26,10 @@ The **Weebarr** tab controls general app behavior.
 
 ![Weebarr settings tab](assets/img/settings-weebarr.jpeg)
 
+### Right-side navigation
+
+Adds shortcuts along the right edge in windows 1024 CSS pixels wide or narrower. It is off by default and stored in the current browser or home-screen app.
+
 ### Theme Mode
 
 Theme Mode controls light and dark behavior for your current browser.
@@ -72,7 +76,7 @@ For most shared or family-facing dashboards, `Hide NSFW` is the safer default.
 
 ### Strict Monitoring
 
-Strict Monitoring changes how Weebarr handles sequel seasons.
+Strict Monitoring changes how Weebarr handles sequel seasons when Seerr is the active backend. It does not change Sonarr Direct states.
 
 When Strict Monitoring is off, Weebarr may treat later seasons as partly covered if the base show already exists in Seerr.
 
@@ -90,14 +94,14 @@ Automation is optional. You can use Weebarr manually without enabling it.
 
 ### Enabled Buckets
 
-You can choose which seasonal buckets automation is allowed to request from:
+Buckets are the app's name for popularity groups. Choose which ones automation can request from:
 
 - `S-Tier`
 - `Canon`
 - `Bingeable`
 - `Filler`
 
-Only enable buckets you are comfortable auto-requesting. If you do not want low-priority shows requested automatically, leave `Filler` off.
+Only enable groups you are comfortable auto-requesting. If you do not want low-priority shows requested automatically, leave `Filler` off.
 
 ### Scan Cadence
 
@@ -127,7 +131,7 @@ The Automation tab includes actions such as:
 - `Save Automation`
 - `Scan Now`
 
-`Scan Now` is useful when you want to test your settings without waiting for the next scheduled scan.
+`Scan Now` runs without waiting for the next scheduled scan. It places real requests for eligible titles in the enabled groups.
 
 When enabling automation for the first time, Weebarr can optionally scan the current season immediately.
 
@@ -157,7 +161,7 @@ A local account uses:
 - username
 - password
 
-When creating or changing the password, both password fields must match. The password must also meet the minimum length required by the backend.
+When creating or changing the password, both password fields must match. The password must also be at least 8 characters.
 
 ### Plex Auth
 
@@ -171,9 +175,9 @@ When both local login and Plex login are configured, either sign-in method can b
 
 The **API** tab manages the automation API key.
 
-This key is meant for limited external access such as:
-
 ![API settings tab](assets/img/settings-api.jpeg)
+
+This key is meant for limited external access:
 
 - health checks
 - seasonal data reads

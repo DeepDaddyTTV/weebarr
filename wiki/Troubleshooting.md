@@ -1,14 +1,17 @@
 # Troubleshooting
 
-## The UI says Seerr is not configured
+Fixes for connection, matching, request, automation, theme, and sign-in problems.
 
-Check:
+## The UI says the request backend is not configured
 
-- `SEERR_BASE_URL`
-- `SEERR_API_KEY`
-- whether the Seerr URL is reachable from inside the Weebarr container
+Check **Settings → Connections**:
 
-Use the `Connections` tab test action first.
+- whether `Seerr` or `Sonarr Direct` is selected as the active backend
+- the saved address and API key for that backend
+- for Sonarr Direct, that a root folder, quality profile, and series type are saved
+- whether the backend is reachable from inside the Weebarr container
+
+Run the connection test there first.
 
 ## A title shows `No Seerr match` or `No Sonarr match`
 
@@ -30,7 +33,7 @@ This saves the association and refreshes availability. It does not request the s
 
 If the current match is wrong, use `Change match`. If a saved manual choice should return to automatic matching, use `Reset match`.
 
-Search requires a configured, reachable active backend. If search fails, test that backend under **Settings** → **Connections**. If no results appear, try an alternate title and check the backend's own catalog.
+Search requires a configured, reachable active backend. If search fails, test that backend under **Settings → Connections**. If no results appear, try an alternate title and check the backend's own catalog.
 
 Manual choices belong to the AniList ID, backend, and server that were active when saved. After switching backends or changing servers, search and save a choice for that connection if needed. Keep `/config` mounted to preserve choices through updates.
 
@@ -48,6 +51,7 @@ Important points:
 
 - `Use Seerr default` means Weebarr follows Seerr's saved anime/default behavior
 - forcing values in Weebarr overrides the request payload
+- Sonarr Direct uses the root folder, quality profile, and series type saved in Weebarr
 - forcing the wrong series type can cause conflicts with Seerr's Sonarr configuration
 
 ## Force Series Type shows an error
@@ -65,16 +69,14 @@ Best fallback:
 
 Check:
 
-- at least one automation bucket is enabled
+- at least one popularity group is enabled in **Settings → Automation**
 - the cadence is valid
-- the title is actually in `Missing` or `Season Missing`
-- Seerr is configured
+- the active request backend is configured
+- the title is requestable in that backend:
+  - Seerr: `Missing` or `Season Missing`
+  - Sonarr Direct: `Missing`, `In Library`, or `Partially Available`
 
-Automation intentionally skips:
-
-- `Requested`
-- `Partially Available`
-- `Available`
+Automation intentionally skips everything else, including `Requested`, `Available`, and unmatched titles. `Partially Available` is skipped in Seerr but not in Sonarr Direct.
 
 ## Theme import fails
 
@@ -123,5 +125,6 @@ It should return:
 
 - app status
 - current version
-- whether Seerr is configured
+- the active request backend
+- whether that backend is configured
 

@@ -6,7 +6,7 @@ title: Troubleshooting
 
 Start here when Weebarr is running, but something does not connect, request, import, log in, or display correctly.
 
-When troubleshooting, change one thing at a time. Tiny steps beat button-mashing the server into soup.
+When troubleshooting, change one thing at a time.
 
 ## Quick Health Check
 
@@ -122,7 +122,7 @@ Only force series type in Weebarr if you know your Seerr or Sonarr setup needs i
 
 Check these first:
 
-- at least one automation bucket is enabled
+- at least one popularity group is enabled
 - the cadence is valid
 - the active request backend is configured
 - the title is actually requestable for that backend

@@ -2,18 +2,19 @@
 ---
 
 :root {
-  --bg: #070d16;
+  --bg: #050911;
   --panel: rgba(13, 21, 35, 0.92);
   --panel-strong: rgba(17, 28, 46, 0.96);
   --panel-soft: rgba(18, 30, 49, 0.82);
   --line: rgba(143, 162, 188, 0.22);
   --line-strong: rgba(91, 217, 255, 0.38);
-  --text: #f4f7fb;
-  --muted: #a8b4c8;
-  --cyan: #44d7ff;
-  --pink: #ff4d98;
-  --purple: #9b6bff;
-  --green: #61f0a7;
+  --text: #f5f7fb;
+  --muted: #99a8bb;
+  --subtle: #6f7e90;
+  --cyan: #28c7ff;
+  --pink: #ff3c7d;
+  --purple: #b466ff;
+  --green: #55e18d;
   --shadow: 0 30px 70px rgba(0, 0, 0, 0.42);
 }
 
@@ -32,8 +33,8 @@ body {
   font-family: "Manrope", system-ui, sans-serif;
   color: var(--text);
   background:
-    linear-gradient(115deg, rgba(68, 215, 255, 0.12), transparent 34%),
-    linear-gradient(115deg, transparent 58%, rgba(255, 77, 152, 0.15)),
+    linear-gradient(115deg, rgba(40, 199, 255, 0.12), transparent 34%),
+    linear-gradient(115deg, transparent 58%, rgba(255, 60, 125, 0.15)),
     linear-gradient(var(--line) 1px, transparent 1px),
     linear-gradient(90deg, var(--line) 1px, transparent 1px),
     var(--bg);
@@ -52,9 +53,9 @@ body::before {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle at 18% 18%, rgba(68, 215, 255, 0.16), transparent 28%),
-    radial-gradient(circle at 84% 14%, rgba(155, 107, 255, 0.12), transparent 26%),
-    radial-gradient(circle at 82% 84%, rgba(255, 77, 152, 0.14), transparent 30%);
+    radial-gradient(circle at 18% 18%, rgba(40, 199, 255, 0.16), transparent 28%),
+    radial-gradient(circle at 84% 14%, rgba(180, 102, 255, 0.12), transparent 26%),
+    radial-gradient(circle at 82% 84%, rgba(255, 60, 125, 0.14), transparent 30%);
   opacity: 0.95;
 }
 
@@ -64,8 +65,8 @@ body::after {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle at 50% 20%, rgba(68, 215, 255, 0.08), transparent 30%),
-    radial-gradient(circle at 50% 100%, rgba(255, 77, 152, 0.08), transparent 36%);
+    radial-gradient(circle at 50% 20%, rgba(40, 199, 255, 0.08), transparent 30%),
+    radial-gradient(circle at 50% 100%, rgba(255, 60, 125, 0.08), transparent 36%);
   mix-blend-mode: screen;
 }
 
@@ -76,6 +77,17 @@ a {
 
 a:hover {
   color: #9feaff;
+}
+
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.docs-content a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 
 code,
@@ -97,9 +109,9 @@ pre {
   padding: 28px 22px;
   background:
     linear-gradient(180deg, rgba(10, 17, 29, 0.96), rgba(7, 13, 22, 0.94)),
-    radial-gradient(circle at top left, rgba(68, 215, 255, 0.09), transparent 38%);
+    radial-gradient(circle at top left, rgba(40, 199, 255, 0.09), transparent 38%);
   border-right: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow: inset -1px 0 0 rgba(68, 215, 255, 0.08);
+  box-shadow: inset -1px 0 0 rgba(40, 199, 255, 0.08);
   backdrop-filter: blur(18px);
 }
 
@@ -113,7 +125,7 @@ pre {
 .brand img {
   width: 210px;
   max-width: 100%;
-  filter: drop-shadow(0 0 24px rgba(68, 215, 255, 0.18));
+  filter: drop-shadow(0 0 24px rgba(40, 199, 255, 0.18));
 }
 
 .brand-version {
@@ -121,7 +133,7 @@ pre {
   font-weight: 800;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--subtle);
+  color: var(--muted);
 }
 
 .brand span,
@@ -146,9 +158,9 @@ pre {
   font-weight: 700;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.015)),
-    linear-gradient(120deg, rgba(68, 215, 255, 0.02), transparent 55%, rgba(155, 107, 255, 0.03));
+    linear-gradient(120deg, rgba(40, 199, 255, 0.02), transparent 55%, rgba(180, 102, 255, 0.03));
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
+  border-radius: 12px;
   transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
@@ -187,7 +199,7 @@ pre {
   margin-left: 10px;
   padding-left: 18px;
   font-size: 0.95rem;
-  border-radius: 14px;
+  border-radius: 12px;
   opacity: 0.92;
 }
 
@@ -195,13 +207,13 @@ pre {
 .docs-nav a.active,
 .docs-group-summary:hover,
 .docs-group-summary.active {
-  border-color: rgba(68, 215, 255, 0.42);
+  border-color: rgba(40, 199, 255, 0.42);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.02)),
-    linear-gradient(120deg, rgba(68, 215, 255, 0.08), transparent 55%, rgba(255, 77, 152, 0.07));
+    linear-gradient(120deg, rgba(40, 199, 255, 0.08), transparent 55%, rgba(255, 60, 125, 0.07));
   box-shadow:
-    0 0 0 1px rgba(68, 215, 255, 0.18),
-    0 0 22px rgba(68, 215, 255, 0.12),
+    0 0 0 1px rgba(40, 199, 255, 0.18),
+    0 0 22px rgba(40, 199, 255, 0.12),
     inset 0 1px 0 rgba(255, 255, 255, 0.04);
   transform: translateY(-1px);
 }
@@ -212,9 +224,9 @@ pre {
   overflow: hidden;
   background:
     linear-gradient(180deg, rgba(14, 22, 36, 0.96), rgba(11, 18, 30, 0.94)),
-    linear-gradient(135deg, rgba(68, 215, 255, 0.025), transparent 45%, rgba(255, 77, 152, 0.04));
+    linear-gradient(135deg, rgba(40, 199, 255, 0.025), transparent 45%, rgba(255, 60, 125, 0.04));
   border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 28px;
+  border-radius: 16px;
   box-shadow: var(--shadow);
   backdrop-filter: blur(18px);
 }
@@ -226,8 +238,8 @@ pre {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle at top left, rgba(68, 215, 255, 0.08), transparent 34%),
-    radial-gradient(circle at top right, rgba(255, 77, 152, 0.08), transparent 28%);
+    radial-gradient(circle at top left, rgba(40, 199, 255, 0.08), transparent 34%),
+    radial-gradient(circle at top right, rgba(255, 60, 125, 0.08), transparent 28%);
   opacity: 0.95;
 }
 
@@ -275,9 +287,9 @@ pre {
   padding: 28px 30px 24px;
   background:
     linear-gradient(180deg, rgba(12, 21, 34, 0.88), rgba(9, 16, 27, 0.8)),
-    linear-gradient(120deg, rgba(68, 215, 255, 0.06), transparent 45%, rgba(255, 77, 152, 0.06));
+    linear-gradient(120deg, rgba(40, 199, 255, 0.06), transparent 45%, rgba(255, 60, 125, 0.06));
   border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 28px;
+  border-radius: 16px;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.22);
   backdrop-filter: blur(14px);
 }
@@ -329,7 +341,7 @@ pre {
   height: 2px;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--cyan), var(--pink));
-  box-shadow: 0 0 16px rgba(68, 215, 255, 0.18);
+  box-shadow: 0 0 16px rgba(40, 199, 255, 0.18);
 }
 
 .docs-content h3 {
@@ -360,9 +372,9 @@ pre {
   margin: 1.5rem 0;
   padding: 1rem 1.2rem;
   color: var(--text);
-  background: rgba(155, 107, 255, 0.08);
-  border-left: 4px solid var(--purple);
-  border-radius: 16px;
+  background: rgba(180, 102, 255, 0.08);
+  border: 1px solid var(--purple);
+  border-radius: 12px;
 }
 
 .docs-content pre {
@@ -371,8 +383,8 @@ pre {
   padding: 18px;
   color: #e7f8ff;
   background: #0b1320;
-  border: 1px solid rgba(68, 215, 255, 0.18);
-  border-radius: 18px;
+  border: 1px solid rgba(40, 199, 255, 0.18);
+  border-radius: 12px;
   white-space: pre-wrap;
   word-break: break-word;
   overflow-wrap: anywhere;
@@ -381,7 +393,7 @@ pre {
 .docs-content code {
   padding: 0.15rem 0.4rem;
   color: #dff8ff;
-  background: rgba(68, 215, 255, 0.08);
+  background: rgba(40, 199, 255, 0.08);
   border-radius: 8px;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -400,7 +412,7 @@ pre {
   overflow-x: auto;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 .docs-content th,
@@ -417,7 +429,7 @@ pre {
 
 .docs-content img {
   max-width: 100%;
-  border-radius: 18px;
+  border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 18px 38px rgba(0, 0, 0, 0.28);
 }
@@ -474,12 +486,12 @@ pre {
 
   .docs-content {
     padding: 20px;
-    border-radius: 22px;
+    border-radius: 16px;
   }
 
   .docs-header {
     padding: 18px 18px 16px;
-    border-radius: 22px;
+    border-radius: 16px;
   }
 
   .sidebar-card {
@@ -493,5 +505,20 @@ pre {
   .sidebar-card p,
   .sidebar-card code {
     font-size: 0.82rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-nav a,
+  .docs-group-summary,
+  .docs-group-summary::after {
+    transition: none;
+  }
+
+  .docs-nav a:hover,
+  .docs-nav a.active,
+  .docs-group-summary:hover,
+  .docs-group-summary.active {
+    transform: none;
   }
 }

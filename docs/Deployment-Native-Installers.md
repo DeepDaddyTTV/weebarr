@@ -44,13 +44,13 @@ This is different from the mobile PWA path. The PWA uses your existing hosted UR
 
 The native desktop build keeps its own local config instead of using Docker's `/config` mount.
 
-- `Windows`: `%LOCALAPPDATA%\\Weebarr\\config\\weebarr.json`
+- `Windows`: `%LOCALAPPDATA%\Weebarr\config\weebarr.json`
 - `macOS`: `~/Library/Application Support/Weebarr/config/weebarr.json`
 - `Linux`: `~/.config/Weebarr/config/weebarr.json`
 
 Launcher logs live alongside that desktop app data:
 
-- `Windows`: `%LOCALAPPDATA%\\Weebarr\\logs\\`
+- `Windows`: `%LOCALAPPDATA%\Weebarr\logs\`
 - `macOS`: `~/Library/Application Support/Weebarr/logs/`
 - `Linux`: `~/.config/Weebarr/logs/`
 

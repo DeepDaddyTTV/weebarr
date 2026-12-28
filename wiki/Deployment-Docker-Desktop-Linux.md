@@ -1,10 +1,12 @@
-# Deploying on Docker Desktop for Linux
+# Docker Desktop on Linux
+
+How to run Weebarr with Docker Desktop on a Linux machine.
 
 ## Prerequisites
 
 - Docker Desktop for Linux
-- A running Seerr instance
-- A Seerr API key
+- A running Seerr or Sonarr instance
+- An API key for the backend you plan to use
 - A persistent folder for Weebarr config
 
 ## Recommended Folder Layout
@@ -37,6 +39,8 @@ services:
     restart: unless-stopped
 ```
 
+If you plan to use Sonarr Direct, leave out the three `SEERR_` lines and enter your Sonarr details during setup.
+
 ## First Startup
 
 ```bash
@@ -50,12 +54,12 @@ Open:
 http://localhost:18080
 ```
 
-Then complete first-run setup.
+Then complete first-run setup: configure access, then choose `Seerr` or `Sonarr Direct`. `Skip Setup` lets you finish the backend later in **Settings**.
 
 ## Linux Notes
 
 - Keep the config bind mounted.
-- If Seerr is containerized on the same Docker network, use its service name rather than a host IP.
+- If your backend is containerized on the same Docker network, use its service name rather than a host IP.
 - Make sure the mounted config path is writable by Docker.
 
 ## Updating
@@ -80,3 +84,5 @@ When using HTTPS, a reverse proxy, or a tunnel:
 - set `WEEBARR_PUBLIC_URL`
 - terminate TLS at the proxy
 - keep edge rate limits and auth protections enabled
+
+Next: [Backends](Backends.md)

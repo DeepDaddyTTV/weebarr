@@ -1,8 +1,8 @@
-# Native Desktop Installers
+# Native desktop installers
 
-Weebarr can now be installed like a local desktop app instead of only running in Docker.
+How to install Weebarr as a local app on Windows, macOS, or Linux, without Docker.
 
-This path is meant for Sonarr-style behavior:
+It works much like a Sonarr install:
 
 - install Weebarr with a normal platform installer
 - launch it from the OS app list or desktop shortcut
@@ -25,7 +25,7 @@ Typical assets:
 
 The native build stores config locally instead of using Docker's `/config` mount.
 
-- `Windows`: `%LOCALAPPDATA%\\Weebarr\\config\\weebarr.json`
+- `Windows`: `%LOCALAPPDATA%\Weebarr\config\weebarr.json`
 - `macOS`: `~/Library/Application Support/Weebarr/config/weebarr.json`
 - `Linux`: `~/.config/Weebarr/config/weebarr.json`
 
@@ -70,3 +70,5 @@ Native installs are updated by installing the newer desktop release.
 - `Linux`: install the newer `.deb` or `.rpm`, or replace the extracted tarball folder
 
 If you are using Docker instead, use [Update Container](Update-Container.md) rather than this page.
+
+Next: [Backends](Backends.md)

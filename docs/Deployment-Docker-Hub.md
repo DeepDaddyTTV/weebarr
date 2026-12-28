@@ -4,7 +4,7 @@ title: Docker Hub
 
 # Installing From Docker Hub
 
-If you prefer Docker Hub over GitHub Container Registry, Weebarr is intended to be available there as:
+If you prefer Docker Hub over GitHub Container Registry, Weebarr is available there as:
 
 ```text
 deepdaddyttv/weebarr
@@ -14,7 +14,7 @@ Use this page if you already know how you want to run Weebarr and only need the 
 
 ## Docker Hub Repository
 
-- [Weebarr on Docker Hub](https://hub.docker.com/repository/docker/deepdaddyttv/weebarr/general)
+- [Weebarr on Docker Hub](https://hub.docker.com/r/deepdaddyttv/weebarr)
 
 ## Quick Pull
 
@@ -27,7 +27,7 @@ docker pull deepdaddyttv/weebarr:latest
 Pull a specific version:
 
 ```bash
-docker pull deepdaddyttv/weebarr:0.1.60
+docker pull deepdaddyttv/weebarr:0.3.4
 ```
 
 ## Using Docker Desktop UI
@@ -45,7 +45,7 @@ If you are using Docker Desktop, you can pull Weebarr directly from the app inst
    or a specific version such as:
 
    ```text
-   deepdaddyttv/weebarr:0.1.60
+   deepdaddyttv/weebarr:0.3.4
    ```
 
 4. Pull the image.

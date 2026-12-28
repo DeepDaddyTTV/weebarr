@@ -28,18 +28,18 @@ On Seasonal and Requests, **Refresh** reads **Loading…** while Weebarr looks u
 
 The summary cards adapt to the dashboard space available. Labels and subtitles wrap within their own area so they stay separate from the counts. Narrow phone layouts keep the cards in a single column.
 
-## Seasonal Buckets
+## Popularity Groups
 
-Weebarr groups anime into simple quality buckets:
+Weebarr sorts each season into 4 popularity groups, ranked by AniList popularity:
 
-- `S-Tier`
-- `Canon`
-- `Bingeable`
-- `Filler`
+- `S-Tier`: ranks 1 through 10
+- `Canon`: ranks 11 through 20
+- `Bingeable`: ranks 21 through 30
+- `Filler`: everything below rank 30
 
 These are meant to make the seasonal list easier to scan. You can treat them as “watch first,” “probably worth it,” “fine for later,” and “low priority.”
 
-Automation can also use these buckets, so be careful before enabling auto-requesting for a bucket you do not actually want.
+Automation can request by popularity group too. Leave a group off if you do not want everything in it.
 
 ## Anime Cards
 
@@ -138,6 +138,8 @@ Weebarr uses availability states to explain what it found in the active request 
   - Weebarr does not see a usable request or tracked entry for the title yet.
 - `Season Missing`
   - Strict Monitoring is enabled, and Weebarr sees that a later season is not explicitly covered.
+- `Blocklisted`
+  - The title is blocklisted in Seerr, so Weebarr does not offer a request.
 - `No Seerr match`
   - Weebarr could not confidently match the anime to a TV entry in Seerr or TMDb.
 
@@ -146,13 +148,15 @@ Weebarr uses availability states to explain what it found in the active request 
 - `Available`
   - Sonarr coverage is complete enough for the target season or seasons.
 - `Partially Available`
-  - Some target coverage exists, but not enough to call the title fully available.
+  - Some target coverage exists, but not enough to call the title fully available. You can still request the rest.
 - `In Library`
-  - The show is already tracked in Sonarr, but the target coverage still is not sufficiently available.
+  - The show is already tracked in Sonarr, but the target coverage still is not sufficiently available. You can still request it.
 - `Missing`
   - The title is not in Sonarr yet and can be added.
 - `No Sonarr match`
   - Sonarr lookup did not produce a confident usable candidate.
+
+Either backend can show `Manual match unavailable` when a saved manual match no longer resolves. Requests stay off for that title until you use `Change match` or `Reset match`.
 
 ## Audio Badges
 
@@ -171,7 +175,7 @@ Do not treat the badge as a perfect streaming availability guarantee. Treat it a
 
 ## Requesting Anime
 
-Weebarr can now request anime in two different ways:
+Weebarr can request anime in two different ways:
 
 - `Seerr`
   - keeps the current one-click request flow
@@ -185,26 +189,22 @@ Weebarr can now request anime in two different ways:
 
 Automation can request seasonal titles for you.
 
-You choose which buckets are allowed, then Weebarr scans on the cadence you save.
+You choose which popularity groups are allowed, then Weebarr scans on the cadence you save. The app calls these groups buckets.
 
 Automation only requests titles that are requestable in the active backend.
 
-Typical Seerr-requestable states:
+Seerr requestable states:
 
 - `Missing`
 - `Season Missing`
 
-Typical Sonarr Direct requestable states:
+Sonarr Direct requestable states:
 
 - `Missing`
 - `In Library`
 - `Partially Available`
 
-Automation skips titles that are already:
-
-- `Requested`
-- `Partially Available`
-- `Available`
+Automation skips everything else, including `Requested`, `Available`, `Blocklisted`, and unmatched titles. `Partially Available` depends on the backend: Seerr titles are skipped, and Sonarr Direct titles can still be requested.
 
 That skip behavior is intentional. It helps avoid duplicate requests and noisy re-processing.
 

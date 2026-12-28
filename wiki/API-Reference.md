@@ -1,4 +1,6 @@
-# API Reference
+# API reference
+
+The routes Weebarr offers for scripts, monitoring, and other tools.
 
 ## Auth Model
 
@@ -7,12 +9,14 @@ Weebarr supports two broad API access patterns:
 - authenticated browser session
 - automation API key for safe API access
 
-The automation API key is intentionally limited and should not be treated as a full admin token.
+> [!NOTE]
+> The automation API key is limited. It is not a full admin token.
 
 ## Common Response Notes
 
 - most JSON endpoints return standard FastAPI JSON payloads
 - health and config routes are read-only
+- once access is set up, `/api/health` is the only read route that works without signing in or using an API key
 - settings mutation routes require an authenticated admin session
 
 ## UI Routes
@@ -24,6 +28,10 @@ Redirects to the current starting page based on auth/setup state.
 ### `GET /setup`
 
 First-run setup UI.
+
+### `GET /setup/backend`
+
+Request-backend setup UI, shown after access is configured.
 
 ### `GET /login`
 
@@ -53,7 +61,15 @@ Returns whether setup is still required.
 
 ### `POST /api/setup/access`
 
-Completes first-run setup.
+Completes first-run access setup.
+
+### `POST /api/setup/backend`
+
+Saves the first Seerr or Sonarr Direct configuration and finishes backend setup.
+
+### `POST /api/setup/backend/skip`
+
+Finishes setup without a working backend. You can configure one later in Settings.
 
 ### `POST /api/auth/login`
 
@@ -83,7 +99,7 @@ Typical output:
 
 ### `GET /api/config`
 
-Public runtime config used by the frontend.
+Runtime config used by the frontend. It needs a signed-in session.
 
 Includes:
 
@@ -113,6 +129,10 @@ Current Weebarr settings summary.
 ### `GET /api/settings/seerr`
 
 Current Seerr settings summary.
+
+### `GET /api/settings/requests`
+
+Active request backend plus the saved Seerr and Sonarr Direct settings summary.
 
 ### `GET /api/seasonal`
 
@@ -161,6 +181,10 @@ This route requires an authenticated admin session. Search does not save a choic
 
 Creates or updates the local account.
 
+### `POST /api/settings/access/api-key/regenerate`
+
+Generates or replaces the automation API key. The full key appears once, in this response.
+
 ### `PUT /api/settings/weebarr`
 
 Saves Weebarr settings:
@@ -178,7 +202,9 @@ Payload supports:
 
 - `season`
 - `year`
-- `force`
+
+> [!WARNING]
+> A manual scan ignores the saved cadence and can create real requests in the active backend.
 
 ### `POST /api/themes/import/url`
 
@@ -195,6 +221,14 @@ Tests the supplied Seerr connection info without saving it.
 ### `PUT /api/settings/seerr`
 
 Saves effective Seerr request settings and overrides.
+
+### `POST /api/settings/requests/test`
+
+Tests Seerr or Sonarr Direct connection details without saving them. For Sonarr Direct, the response includes the live root folders, quality profiles, and language profiles.
+
+### `PUT /api/settings/requests`
+
+Saves the active request backend and its settings.
 
 ### `PUT /api/anime/{anime_id}/match`
 
@@ -227,22 +261,22 @@ Match routes return `409` if the chosen backend is inactive or the configured se
 
 ### `POST /api/request`
 
-Creates a Seerr TV request and records a Weebarr request entry when applicable.
+Creates a request through the active backend and records a Weebarr request entry when applicable.
+
+In Sonarr Direct mode, the payload can include an `options` object with `selectedSeasons`, `monitorMode`, `searchOnAdd`, and `seasonFolder`.
 
 ## Automation API Key Access
 
-Safe API-key use is intended for automation and external tooling.
-
-Typical allowed use cases:
+Send the key in an `X-API-Key` header or as a Bearer token. It works only for:
 
 - health checks
-- config reads
 - seasonal reads
 - character reads
 - request creation
 
-Do not assume the API key can manage:
+The key gets a `403` from other API routes, including:
 
+- config reads
 - setup
 - auth state
 - settings writes
@@ -252,12 +286,15 @@ Do not assume the API key can manage:
 
 Common status codes:
 
-- `200` or `201` for success
+- `200` for success
 - `400` for invalid inputs
 - `401` for missing or invalid auth
 - `403` for credentials without access to the route
 - `404` for an anime or backend catalog entry not found
 - `409` for already-requested cases or backend/server conflicts
 - `422` for input validation failures
-- `502` when an upstream metadata source fails
+- `429` for too many setup or sign-in attempts
+- `502` when an upstream service fails
 - `503` when the active request backend is not configured
+
+Next: [Troubleshooting](Troubleshooting.md)
