@@ -131,6 +131,17 @@ def test_mobile_navigation_matches_drawer(tmp_path, page):
             assert ('aria-current="page"' in link) == (page == target)
 
 
+@pytest.mark.parametrize("path", ("/seasonal", "/requests", "/settings"))
+def test_side_strip_script_loads_before_first_layout(tmp_path, path):
+    client = authenticated_client(tmp_path)
+
+    head = client.get(path).text.split("</head>", 1)[0]
+
+    assert 'content="width=device-width, initial-scale=1"' in head
+    assert head.index('name="viewport"') < head.index("/static/js/side-strip.js?v=")
+    assert client.get("/static/js/side-strip.js").status_code == 200
+
+
 def test_settings_page_renders(tmp_path):
     client = authenticated_client(tmp_path)
 

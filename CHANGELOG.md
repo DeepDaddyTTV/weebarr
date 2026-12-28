@@ -2,6 +2,12 @@
 
 All notable changes to Weebarr will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- With **Right-side navigation** on, the iPhone Duo home-screen app now places its buttons in the strip iOS reserves for the clock and camera, giving the page back the width the rail used. The buttons stay beside the strip when iOS does not make it available. Safari and other phones are unchanged.
+
 ## [0.3.4] - 2026-12-16
 
 ### Fixed

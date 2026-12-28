@@ -36,7 +36,7 @@ After that, open Weebarr from the new home-screen icon. It will use the mobile a
 
 ### iPhone Duo
 
-You can enable Weebarr's own right-side navigation rail without changing the page viewport.
+You can move Weebarr's navigation to the side of the screen. In the home-screen app, the buttons use the strip iOS reserves for the clock and camera, so the page keeps its full width.
 
 1. Open **Settings → Weebarr → App Behavior**.
 2. Turn on **Right-side navigation**.
@@ -45,7 +45,17 @@ The change applies immediately in windows 1024 CSS pixels wide or narrower. The 
 
 This preference is off by default and saved locally in the current browser or home-screen app. Enable it separately in Safari and the installed PWA if needed. Other phones keep their original navigation unless you enable the preference there too.
 
-The rail is part of Weebarr and does not replace the native iOS or Safari controls described in [WebKit's Duo guidance](https://webkit.org/blog/18486/).
+Where the buttons appear depends on how you open Weebarr:
+
+| View | Button position |
+| --- | --- |
+| Home-screen app, closed and upright | In the iOS strip, below the clock and camera |
+| Home-screen app, open and sideways | In the iOS strip, below the clock |
+| Home-screen app, closed and sideways | In the strip when iOS shares it with web apps, on whichever side iOS puts it. Otherwise beside it |
+| Home-screen app, open and upright | Along the right edge of the page |
+| Safari | Along the right edge of the page, because [Safari keeps the strip for its own controls](https://webkit.org/blog/18486/) |
+
+Some iOS versions hide the strip from web apps. Weebarr then asks iOS for the full display size. If iOS declines, the buttons stay beside the strip.
 
 ## Android
 

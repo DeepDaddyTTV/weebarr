@@ -326,6 +326,7 @@
       const enabled = localStorage.getItem(rightNavigationKey) === "true";
       document.body.classList.toggle("right-navigation", enabled);
       if (preference) preference.checked = enabled;
+      window.WeebarrSideStrip?.update();
     };
     preference?.addEventListener("change", () => {
       localStorage.setItem(rightNavigationKey, String(preference.checked));

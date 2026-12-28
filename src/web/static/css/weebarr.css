@@ -5428,7 +5428,7 @@ body.compact-preview .spotlight {
   }
 }
 
-@media (max-width: 460px) {
+@media (max-width: 466px) {
   .request-modal-season-list {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -5771,6 +5771,93 @@ body.compact-preview .spotlight {
     right: calc(var(--rail-space) + 12px);
     max-width: calc(100% - var(--rail-space) - 24px);
   }
+
+  /* iPhone Duo Home Screen app: side-strip.js sets these classes. */
+  .side-strip-cover body.right-navigation {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+  }
+
+  .side-strip body.right-navigation {
+    --rail-space: var(--side-strip-width);
+  }
+
+  .side-strip-extended body {
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .side-strip body.right-navigation[data-page] .mobile-app-bar {
+    justify-content: space-between;
+    padding: var(--side-strip-status) 24px max(24px, env(safe-area-inset-bottom)) 11px;
+  }
+
+  .side-strip .right-navigation .mobile-app-bar :is(.nav-item, .mobile-menu-toggle) {
+    flex-shrink: 0;
+    width: 48px;
+    min-height: 48px;
+  }
+
+  .side-strip body.right-navigation .sidebar {
+    padding-right: calc(var(--side-strip-width) + 18px);
+  }
+
+  .side-strip body.right-navigation .sidebar .mobile-drawer-close {
+    right: calc(var(--side-strip-width) + 14px);
+  }
+
+  .side-strip .right-navigation .connection-modal {
+    padding-right: calc(var(--side-strip-width) + 12px);
+    padding-left: 12px;
+  }
+
+  .side-strip-left body.right-navigation {
+    padding-right: env(safe-area-inset-right);
+    padding-left: var(--rail-space);
+  }
+
+  .side-strip-left body.right-navigation[data-page] .mobile-app-bar {
+    inset: 0 auto 0 0;
+    padding-right: 11px;
+    padding-left: 24px;
+    border-right: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .side-strip-left body.right-navigation:not(.mobile-nav-open) .sidebar {
+    transform: translateX(-100%);
+  }
+
+  .side-strip-left body.right-navigation .sidebar {
+    padding-right: 18px;
+    padding-left: calc(var(--side-strip-width) + 18px);
+  }
+
+  .side-strip-left body.right-navigation .sidebar .mobile-drawer-close {
+    right: auto;
+    left: calc(var(--side-strip-width) + 14px);
+    transform: none;
+  }
+
+  .side-strip-left .right-navigation .connection-modal {
+    padding-right: 12px;
+    padding-left: calc(var(--side-strip-width) + 12px);
+  }
+
+  .side-strip-left .right-navigation .toast {
+    right: 12px;
+  }
+}
+
+/* Closed and sideways, the camera sits in a corner at the end of the strip. */
+@media (max-width: 1024px) and (max-height: 480px) {
+  .side-strip body.right-navigation[data-page] .mobile-app-bar {
+    padding-bottom: 61px;
+  }
+
+  .side-strip .right-navigation .mobile-app-bar .nav-list {
+    gap: 4px;
+  }
 }
 
 @media (max-width: 900px) {
@@ -5858,7 +5945,7 @@ body.compact-preview .spotlight {
   }
 }
 
-@media (max-width: 460px) {
+@media (max-width: 466px) {
   .right-navigation :is(.settings-panel, .settings-subpanel, .settings-form, .form-grid, .form-grid label, .form-grid input) {
     min-width: 0;
     overflow-wrap: anywhere;

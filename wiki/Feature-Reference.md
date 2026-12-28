@@ -194,7 +194,7 @@ For an optional right-side Weebarr rail, open **Settings → Weebarr → App Beh
 
 The preference is off by default and stored locally in the current browser or home-screen app. Enable it separately in Safari and the installed PWA if needed. Other phones retain their usual navigation unless you opt in there too. Seasonal and Requests navigation remains available across the 901 to 1024 CSS pixel range as well.
 
-Weebarr draws the rail inside the existing viewport. [WebKit's Duo guidance](https://webkit.org/blog/18486/) explains the separation between web content and system controls.
+In the iPhone Duo home-screen app, the rail sits in the strip iOS reserves for the clock and camera when iOS allows it. In Safari, the rail stays inside the page because [Safari keeps the strip for its own controls](https://webkit.org/blog/18486/).
 
 ## Authentication
 

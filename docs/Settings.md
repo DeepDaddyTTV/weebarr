@@ -28,7 +28,7 @@ The **Weebarr** tab controls general app behavior.
 
 ### Right-side navigation
 
-Adds shortcuts along the right edge in windows 1024 CSS pixels wide or narrower. It is off by default and stored in the current browser or home-screen app.
+Adds shortcuts along the right edge in windows 1024 CSS pixels wide or narrower. It is off by default and stored in the current browser or home-screen app. In the iPhone Duo home-screen app, the shortcuts use the [strip beside the page](Install-App.md#iphone-duo) when iOS allows it.
 
 ### Theme Mode
 

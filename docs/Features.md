@@ -236,7 +236,7 @@ Supported browsers can also install Weebarr to the home screen using the include
 
 For the exact iOS Safari and Android browser steps, see [Install as an App](Install-App.md).
 
-An optional **Right-side navigation** preference is available under **Settings → Weebarr → App Behavior**. It applies immediately on this device in windows 1024 CSS pixels wide or narrower, with shortcuts to Seasonal, Requests, Settings, and the full menu. It is off by default, so ordinary phone navigation keeps its existing behavior. See the [iPhone Duo guide](Install-App.md#iphone-duo) for browser and PWA setup details.
+An optional **Right-side navigation** preference is available under **Settings → Weebarr → App Behavior**. It applies immediately on this device in windows 1024 CSS pixels wide or narrower, with shortcuts to Seasonal, Requests, Settings, and the full menu. It is off by default, so ordinary phone navigation keeps its existing behavior. In the iPhone Duo home-screen app, the shortcuts sit in the strip iOS reserves beside the page when iOS allows it. See the [iPhone Duo guide](Install-App.md#iphone-duo) for browser and PWA setup details.
 
 ## Login and Access
 
