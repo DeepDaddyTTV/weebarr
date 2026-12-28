@@ -11,7 +11,7 @@ from collections import Counter
 from collections.abc import Callable
 from copy import deepcopy
 from datetime import date, datetime, timezone
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 
 import httpx
@@ -491,6 +491,17 @@ class TTLCache:
             self._store.pop(key, None)
 
 
+class MatchTarget(NamedTuple):
+    """The part of a series that a manual match points at."""
+
+    season: int
+    episode: int | None = None
+
+
+def season_label(season_number: int) -> str:
+    return f"Season {season_number}" if season_number else "Specials"
+
+
 class WeebarrService:
     """Coordinates AniList seasonal data and Seerr request state."""
 
@@ -594,7 +605,9 @@ class WeebarrService:
                 detail="The request server changed. Refresh before matching.",
             )
 
-    def _manual_match_id(self, anime: dict[str, Any], backend: str) -> int | None:
+    def _manual_match(
+        self, anime: dict[str, Any], backend: str
+    ) -> int | dict[str, int] | None:
         settings = self.settings
         base_url = (
             settings.sonarr_base_url if backend == "sonarr" else settings.seerr_base_url
@@ -605,6 +618,18 @@ class WeebarrService:
             .get(match_server_key(base_url), {})
         )
         return entries.get(str(anime.get("id")))
+
+    def _manual_match_id(self, anime: dict[str, Any], backend: str) -> int | None:
+        match = self._manual_match(anime, backend)
+        return match["media_id"] if isinstance(match, dict) else match
+
+    def manual_match_target(
+        self, anime: dict[str, Any], backend: str
+    ) -> MatchTarget | None:
+        match = self._manual_match(anime, backend)
+        if not isinstance(match, dict):
+            return None
+        return MatchTarget(match["season"], match.get("episode"))
 
     def _external_url(
         self,
@@ -746,10 +771,35 @@ class WeebarrService:
         anime: dict[str, Any],
         backend: str,
         media_id: int,
+        target: MatchTarget | None = None,
     ) -> dict[str, Any]:
         """Resolve an exact backend identifier without loose title fallbacks."""
 
         base_url = self.match_target(backend)
+        details, in_library = await self._match_details(backend, media_id)
+        if backend == "seerr":
+            state = self._classify_seerr_state(anime, details, details, 130)
+        else:
+            state = self._classify_sonarr_state(
+                anime,
+                details,
+                130,
+                in_library=in_library,
+                lookup_match=None if in_library else details,
+            )
+        if target is not None:
+            state = await self._apply_match_target(
+                backend, state, details, in_library, target
+            )
+        self.ensure_match_target(backend, base_url)
+        state["manualMatch"] = True
+        return state
+
+    async def _match_details(
+        self, backend: str, media_id: int
+    ) -> tuple[dict[str, Any], bool]:
+        """Load one exact series and say whether Sonarr already has it."""
+
         if backend == "seerr":
             details = await self._seerr_tv_details(media_id)
             if (
@@ -757,56 +807,240 @@ class WeebarrService:
                 or _coerce_int(details.get("id")) != media_id
             ):
                 raise HTTPException(status_code=404, detail="Seerr TV match not found.")
-            state = self._classify_seerr_state(anime, details, details, 130)
-        else:
-            existing = next(
-                (
-                    series
-                    for series in await self._sonarr_series()
-                    if _coerce_int(series.get("tvdbId")) == media_id
-                ),
-                None,
-            )
-            if existing is not None:
-                series_id = _coerce_int(existing.get("id"))
-                if series_id is None:
-                    raise HTTPException(
-                        status_code=404, detail="Sonarr series not found."
-                    )
-                details = await self._sonarr_series_details(series_id)
-                if (
-                    not isinstance(details, dict)
-                    or _coerce_int(details.get("tvdbId")) != media_id
-                ):
-                    raise HTTPException(
-                        status_code=404, detail="Sonarr series not found."
-                    )
-                state = self._classify_sonarr_state(
-                    anime, details, 130, in_library=True
-                )
-            else:
-                candidate = next(
-                    (
-                        series
-                        for series in await self._sonarr_lookup(f"tvdb:{media_id}")
-                        if _coerce_int(series.get("tvdbId")) == media_id
-                    ),
-                    None,
-                )
-                if candidate is None:
-                    raise HTTPException(
-                        status_code=404, detail="Sonarr TV match not found."
-                    )
-                state = self._classify_sonarr_state(
-                    anime,
-                    candidate,
-                    130,
-                    in_library=False,
-                    lookup_match=candidate,
-                )
+            return details, False
+        existing = next(
+            (
+                series
+                for series in await self._sonarr_series()
+                if _coerce_int(series.get("tvdbId")) == media_id
+            ),
+            None,
+        )
+        if existing is not None:
+            series_id = _coerce_int(existing.get("id"))
+            if series_id is None:
+                raise HTTPException(status_code=404, detail="Sonarr series not found.")
+            details = await self._sonarr_series_details(series_id)
+            if (
+                not isinstance(details, dict)
+                or _coerce_int(details.get("tvdbId")) != media_id
+            ):
+                raise HTTPException(status_code=404, detail="Sonarr series not found.")
+            return details, True
+        candidate = next(
+            (
+                series
+                for series in await self._sonarr_lookup(f"tvdb:{media_id}")
+                if _coerce_int(series.get("tvdbId")) == media_id
+            ),
+            None,
+        )
+        if candidate is None:
+            raise HTTPException(status_code=404, detail="Sonarr TV match not found.")
+        return candidate, False
+
+    async def match_seasons(self, backend: str, media_id: int) -> dict[str, Any]:
+        """List the seasons a title can be assigned to."""
+
+        base_url = self.match_target(backend)
+        details, in_library = await self._match_details(backend, media_id)
+        seasons: dict[int, dict[str, Any]] = {}
+        for season in details.get("seasons") or []:
+            number = _coerce_int(season.get("seasonNumber"))
+            if number is None or number < 0:
+                continue
+            statistics = season.get("statistics") or {}
+            seasons[number] = {
+                "seasonNumber": number,
+                "label": season_label(number),
+                "episodeCount": _coerce_int(season.get("episodeCount"))
+                or _coerce_int(statistics.get("totalEpisodeCount")),
+            }
         self.ensure_match_target(backend, base_url)
-        state["manualMatch"] = True
-        return state
+        return {
+            "backend": backend,
+            "mediaId": media_id,
+            "seasons": [seasons[number] for number in sorted(seasons)],
+            # Sonarr lists episodes only for series in its library.
+            "episodesSelectable": backend == "seerr" or in_library,
+        }
+
+    async def match_episodes(
+        self, backend: str, media_id: int, season: int
+    ) -> dict[str, Any]:
+        """List the episodes of one season that a title can be assigned to."""
+
+        base_url = self.match_target(backend)
+        details, in_library = await self._match_details(backend, media_id)
+        episodes = await self._season_episodes(backend, details, in_library, season)
+        self.ensure_match_target(backend, base_url)
+        return {
+            "backend": backend,
+            "mediaId": media_id,
+            "seasonNumber": season,
+            "episodes": [
+                {
+                    "episodeNumber": number,
+                    "title": episodes[number].get("title")
+                    or episodes[number].get("name"),
+                    "airDate": episodes[number].get("airDate"),
+                }
+                for number in sorted(episodes)
+            ],
+        }
+
+    async def _season_episodes(
+        self,
+        backend: str,
+        details: dict[str, Any],
+        in_library: bool,
+        season: int,
+    ) -> dict[int, dict[str, Any]]:
+        listed: list[dict[str, Any]]
+        if backend == "seerr":
+            payload = await self._seerr_season(int(details["id"]), season)
+            listed = payload.get("episodes") or []
+        elif in_library:
+            listed = [
+                episode
+                for episode in await self._sonarr_episodes(int(details["id"]))
+                if _coerce_int(episode.get("seasonNumber")) == season
+            ]
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Add this series to Sonarr before choosing an episode.",
+            )
+        return {
+            number: episode
+            for episode in listed
+            if (number := _coerce_int(episode.get("episodeNumber")))
+        }
+
+    async def _apply_match_target(
+        self,
+        backend: str,
+        state: dict[str, Any],
+        details: dict[str, Any],
+        in_library: bool,
+        target: MatchTarget,
+    ) -> dict[str, Any]:
+        """Limit status and requests to the season or episode the user assigned."""
+
+        season_number = target.season
+        season = next(
+            (
+                item
+                for item in details.get("seasons") or []
+                if _coerce_int(item.get("seasonNumber")) == season_number
+            ),
+            None,
+        )
+        if season is None:
+            raise HTTPException(
+                status_code=404, detail="That season is not listed for this series."
+            )
+        label = season_label(season_number)
+        episode: dict[str, Any] | None = None
+        if target.episode is not None:
+            episode = (
+                await self._season_episodes(backend, details, in_library, season_number)
+            ).get(target.episode)
+            if episode is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="That episode is not listed for this season.",
+                )
+            label = f"S{season_number:02d}E{target.episode:02d}"
+            if name := episode.get("title") or episode.get("name"):
+                label = f"{label} · {name}"
+            # The show's poster would hide which movie or special this is.
+            state["posterUrl"] = state["backdropUrl"] = None
+
+        if backend == "seerr":
+            status = self._seerr_season_status(state, details, season_number)
+        else:
+            status = self._sonarr_target_status(details, in_library, season, episode)
+        catalog_seasons = state.get("catalogSeasons") or []
+        if season_number not in catalog_seasons:
+            catalog_seasons = sorted([season_number, *catalog_seasons])
+        return {
+            **state,
+            **status,
+            "targetSeason": season_number,
+            "targetSeasonLabel": label,
+            "catalogSeasons": catalog_seasons,
+            "requestSeasons": [season_number],
+            "seasonUnresolved": False,
+            "matchSeason": season_number,
+            "matchEpisode": target.episode,
+            "matchLabel": label,
+        }
+
+    def _seerr_season_status(
+        self, state: dict[str, Any], details: dict[str, Any], season_number: int
+    ) -> dict[str, Any]:
+        """Seerr tracks whole seasons, so an episode uses its season's status."""
+
+        if state["state"] == "blocklisted":
+            return {}
+        media_info = details.get("mediaInfo") or {}
+        season_statuses = {
+            _coerce_int(item.get("seasonNumber")): _coerce_int(item.get("status"))
+            for item in media_info.get("seasons") or []
+        }
+        status = season_statuses.get(season_number)
+        requests = [
+            _coerce_int(request.get("status"))
+            for request in media_info.get("requests") or []
+            if season_number
+            in {
+                _coerce_int(item.get("seasonNumber"))
+                for item in request.get("seasons") or []
+            }
+        ]
+        if status == 5:
+            value, label, requestable = "available", "Available", False
+        elif status == 4:
+            value, label, requestable = "partial", "Partially Available", False
+        elif status in (2, 3) or any(item not in (3, 5, 7) for item in requests):
+            value, label, requestable = "requested", "Requested", False
+        elif 3 in requests:
+            value, label, requestable = "declined", "Declined", True
+        elif media_info.get("status") in (4, 5):
+            value, label, requestable = "season_missing", "Season Missing", True
+        else:
+            value, label, requestable = "missing", "Missing", True
+        return {"state": value, "label": label, "requestable": requestable}
+
+    def _sonarr_target_status(
+        self,
+        details: dict[str, Any],
+        in_library: bool,
+        season: dict[str, Any],
+        episode: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        monitored = details.get("monitored") is True
+        if not in_library:
+            value, label, requestable = "missing", "Missing", True
+        elif (
+            episode.get("hasFile") is True
+            if episode is not None
+            else self._sonarr_season_is_available(season)
+        ):
+            value, label, requestable = "available", "Available", False
+        elif episode is None and self._sonarr_season_has_files(season):
+            value, label, requestable = "partial", "Partially Available", True
+        else:
+            value, label, requestable = "in_library", "In Library", True
+        return {
+            "state": value,
+            "label": label,
+            "requestable": requestable,
+            "targetMonitored": in_library
+            and monitored
+            and (season if episode is None else episode).get("monitored") is True,
+        }
 
     async def _resolve_manual_match(
         self,
@@ -815,7 +1049,9 @@ class WeebarrService:
         media_id: int,
     ) -> dict[str, Any]:
         try:
-            return await self.match_candidate_state(anime, backend, media_id)
+            return await self.match_candidate_state(
+                anime, backend, media_id, self.manual_match_target(anime, backend)
+            )
         except (httpx.HTTPError, HTTPException, TypeError, AttributeError, ValueError):
             # A missing or unreachable selected ID must never choose another show.
             return {
@@ -835,7 +1071,20 @@ class WeebarrService:
         tvdb_id: int | None,
         seasons: list[int] | str,
         options: dict[str, Any] | None = None,
+        episode: int | None = None,
     ) -> dict[str, Any]:
+        if self.request_backend == "sonarr" and episode is not None:
+            if tvdb_id is None or not isinstance(seasons, list) or len(seasons) != 1:
+                raise HTTPException(
+                    status_code=400, detail="An episode request needs one season."
+                )
+            return await self.request_sonarr_episode(
+                title=title,
+                tvdb_id=tvdb_id,
+                season=seasons[0],
+                episode=episode,
+                options=options,
+            )
         if self.request_backend == "sonarr":
             return await self.request_in_sonarr(
                 media_id=media_id,
@@ -1227,6 +1476,25 @@ class WeebarrService:
         self.cache.set(cache_key, payload, self.settings.seerr_cache_ttl_seconds)
         return payload
 
+    async def _seerr_season(self, tmdb_id: int, season: int) -> dict[str, Any]:
+        cache_key = f"seerr-tv:{tmdb_id}:season:{season}"
+        cached = self.cache.get(cache_key)
+        if cached is not None:
+            return cast(dict[str, Any], cached)
+
+        async with httpx.AsyncClient(
+            timeout=self.settings.request_timeout_seconds
+        ) as client:
+            response = await client.get(
+                f"{self.settings.seerr_base_url}/api/v1/tv/{tmdb_id}/season/{season}",
+                headers={"X-Api-Key": self.settings.seerr_api_key},
+            )
+            response.raise_for_status()
+            payload = cast(dict[str, Any], response.json())
+
+        self.cache.set(cache_key, payload, self.settings.seerr_cache_ttl_seconds)
+        return payload
+
     async def _ids_moe_tmdb_id(self, mal_id: int) -> int | None:
         cache_key = f"idsmoe-mal:{mal_id}"
         cached = self.cache.get(cache_key)
@@ -1363,7 +1631,7 @@ class WeebarrService:
                 {
                     season_number
                     for season_number in (_coerce_int(value) for value in seasons)
-                    if season_number is not None and season_number > 0
+                    if season_number is not None and season_number >= 0
                 }
             )
 
@@ -1720,6 +1988,21 @@ class WeebarrService:
         payload = cast(
             dict[str, Any],
             await self._sonarr_request_json("GET", f"/api/v3/series/{series_id}"),
+        )
+        self.cache.set(cache_key, payload, self.settings.seerr_cache_ttl_seconds)
+        return payload
+
+    async def _sonarr_episodes(self, series_id: int) -> list[dict[str, Any]]:
+        cache_key = f"sonarr-episodes:{series_id}"
+        cached = self.cache.get(cache_key)
+        if cached is not None:
+            return cast(list[dict[str, Any]], cached)
+
+        payload = cast(
+            list[dict[str, Any]],
+            await self._sonarr_request_json(
+                "GET", "/api/v3/episode", params={"seriesId": series_id}
+            ),
         )
         self.cache.set(cache_key, payload, self.settings.seerr_cache_ttl_seconds)
         return payload
@@ -2422,9 +2705,10 @@ class WeebarrService:
         for episode in episodes:
             episode_id = _coerce_int(episode.get("id"))
             season_number = _coerce_int(episode.get("seasonNumber"))
-            if episode_id is None or not season_number:
+            if episode_id is None or season_number is None:
                 continue
-            if seasons and season_number not in seasons:
+            # Specials are left alone unless they were chosen.
+            if season_number not in seasons and (seasons or season_number == 0):
                 continue
             unaired = str(episode.get("airDateUtc") or "9999") > now
             has_file = bool(episode.get("hasFile"))
@@ -2499,9 +2783,13 @@ class WeebarrService:
             ),
         )
 
-        if catalog_seasons:
+        listed_seasons = {
+            _coerce_int(season.get("seasonNumber"))
+            for season in season_source.get("seasons") or []
+        }
+        if listed_seasons:
             selected_seasons = [
-                season for season in selected_seasons if season in catalog_seasons
+                season for season in selected_seasons if season in listed_seasons
             ]
             if not selected_seasons and monitor_mode != "none":
                 raise HTTPException(
@@ -2543,7 +2831,7 @@ class WeebarrService:
                 payload["languageProfileId"] = self.settings.sonarr_language_profile_id
             if self.settings.sonarr_tags:
                 payload["tags"] = self.settings.sonarr_tags
-            if catalog_seasons:
+            if listed_seasons:
                 payload["seasons"] = [
                     {
                         **dict(season),
@@ -2681,6 +2969,66 @@ class WeebarrService:
             "response": updated_series,
         }
 
+    async def request_sonarr_episode(
+        self,
+        *,
+        title: str,
+        tvdb_id: int,
+        season: int,
+        episode: int,
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Monitor, and optionally search for, one episode of a library series."""
+
+        search = (options or {}).get("searchOnAdd")
+        if search is None:
+            search = self.settings.sonarr_default_search_on_add
+        # Episode details must be current before they are changed.
+        self.clear_status_cache()
+        series, in_library = await self._match_details("sonarr", tvdb_id)
+        selected = (
+            await self._season_episodes("sonarr", series, in_library, season)
+        ).get(episode)
+        episode_id = _coerce_int((selected or {}).get("id"))
+        if selected is None or episode_id is None:
+            raise HTTPException(
+                status_code=404, detail="That episode is not listed for this season."
+            )
+        series_id = int(series["id"])
+        if selected.get("monitored") is not True:
+            await self._sonarr_write(
+                "PUT",
+                "/api/v3/episode/monitor",
+                {"episodeIds": [episode_id], "monitored": True},
+            )
+        if series.get("monitored") is not True:
+            # Sonarr ignores a monitored episode while its series is unmonitored.
+            await self._sonarr_write(
+                "PUT", f"/api/v3/series/{series_id}", {**series, "monitored": True}
+            )
+        if search:
+            await self._sonarr_write(
+                "POST",
+                "/api/v3/command",
+                {"name": "EpisodeSearch", "episodeIds": [episode_id]},
+            )
+        self.clear_cache()
+        return {
+            "success": True,
+            "statusCode": 200,
+            "title": title,
+            "sentSeasons": [season],
+            "sentEpisode": episode,
+            "seriesId": series_id,
+            "tvdbId": tvdb_id,
+            "requestState": {
+                "backend": "sonarr",
+                "state": "in_library",
+                "label": "In Library",
+                "requestable": True,
+            },
+        }
+
     async def request_in_seerr(
         self,
         media_id: int,
@@ -2754,6 +3102,16 @@ class WeebarrService:
                 headers={"X-Api-Key": self.settings.seerr_api_key},
             )
 
+        if response.status_code == 202 and request_seasons == [0]:
+            # Seerr answers 202 when it creates no request.
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Seerr did not accept a request for Specials. Turn on Allow "
+                    "Special Episodes Requests in Seerr, or check whether Specials "
+                    "are already requested."
+                ),
+            )
         if response.status_code in (200, 201, 202):
             return {
                 "success": True,

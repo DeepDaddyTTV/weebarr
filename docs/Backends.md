@@ -45,6 +45,8 @@ Matched entries offer `Open in Seerr` or `Open in Sonarr` for the active backend
 
 Use `Find match` on an unmatched title to search the active backend by title. You can edit the query and compare the returned title, year, poster, overview, and library status before choosing `Use match`. Use `Change match` to correct an existing association.
 
+Use `Choose season or episode` when a movie, special, or separately listed season belongs to an existing show. Sonarr Direct can request a single episode of a show in its library. Seerr requests whole seasons, so an episode match there follows and requests its season.
+
 Saving a choice refreshes availability and request state, but does not submit a request or add anything to Sonarr. The request action remains a separate step.
 
 Manual associations are stored in `/config/weebarr.json` by AniList ID, backend, and server. Switching backends or servers does not apply a choice from another backend or server. `Reset match` removes the active saved choice and returns to automatic matching.

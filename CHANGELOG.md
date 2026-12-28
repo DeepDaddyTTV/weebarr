@@ -29,6 +29,7 @@ This release fixes security problems. Update as soon as you can, and back up `/c
 
 - `PUID`, `PGID`, and `WEEBARR_TRUSTED_PROXIES` settings for Docker.
 - **Declined** and **Status unavailable** statuses, with matching filters.
+- **Choose season or episode** in Find match. Assign a movie or special to one episode of an existing show, or a separately listed series to one of its seasons. Status and requests then follow that choice. Seerr can only request whole seasons, so an episode there requests its season.
 - A backup of the previous settings in `weebarr.json.bak`.
 
 ### Changed

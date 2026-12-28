@@ -219,6 +219,20 @@ Returns `backend` and a `results` array. Each result includes:
 
 This route requires an authenticated admin session. Search does not save a choice or create a request.
 
+### `GET /api/matches/seasons`
+
+Lists the seasons of one series. Query parameters: `backend` and `mediaId`.
+
+Returns `seasons`, each with `seasonNumber`, `label`, and `episodeCount`. Season `0` is Specials. `episodesSelectable` is `false` when the series is not in Sonarr yet.
+
+### `GET /api/matches/episodes`
+
+Lists the episodes of one season. Query parameters: `backend`, `mediaId`, and `season`.
+
+Returns `episodes`, each with `episodeNumber`, `title`, and `airDate`.
+
+Both routes require an authenticated admin session.
+
 ## Write APIs
 
 These routes change something or trigger an action.
@@ -307,6 +321,8 @@ Payload:
 
 Use a `mediaId` returned by match search. `backend` accepts `seerr` or `sonarr` and must match the current configured backend.
 
+To assign the title to part of the series, add `seasonNumber` (`0` for Specials) and, for one episode, `episodeNumber`. A season or episode the series does not list returns `404`.
+
 Returns `success`, `backend`, and the refreshed `requestState`. The association is persisted in `/config/weebarr.json` for the AniList ID, backend, and server. Saving does not request the title or add it to Sonarr.
 
 ### `DELETE /api/anime/{anime_id}/match`
@@ -333,6 +349,8 @@ In Sonarr Direct mode, the payload can also include an `options` object with:
 - `monitorMode`
 - `searchOnAdd`
 - `seasonFolder`
+
+For a title assigned to a season or episode, the saved assignment decides what is requested. Send `matchSeason` and `matchEpisode` to confirm it; the route returns `409` if they no longer match.
 
 ## Automation API Key
 

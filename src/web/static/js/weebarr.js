@@ -632,7 +632,12 @@ function matchSummary(item) {
   if (request.manualMatchStale) return "Saved match unavailable";
   if (!request.title) return "None";
   const source = request.manualMatch ? "Manual match" : `Score ${request.matchScore || 0}`;
-  return `${escapeHtml(request.title)} <span class="match-source">${source}</span>`;
+  const assigned = request.matchLabel ? ` · ${escapeHtml(request.matchLabel)}` : "";
+  return `${escapeHtml(request.title)}${assigned} <span class="match-source">${source}</span>`;
+}
+
+function seasonName(seasonNumber) {
+  return Number(seasonNumber) === 0 ? "Specials" : `Season ${seasonNumber}`;
 }
 
 function requestActionTemplate(item, inline = false) {
@@ -648,10 +653,14 @@ function requestActionTemplate(item, inline = false) {
     ? (["in_library", "partial"].includes(seerr.state)
       ? "Update in Sonarr"
       : "Request in Sonarr")
-    : (seerr.state === "partial" ? "Request Missing" : "Request in Seerr");
+    : (seerr.state === "partial"
+      ? "Request Missing"
+      : (seerr.matchEpisode ? `Request ${seasonName(seerr.matchSeason)} in Seerr` : "Request in Seerr"));
   const buttonTitle = isSonarr
     ? "Choose the Sonarr Direct options for this title"
-    : "Send this title to Seerr";
+    : (seerr.matchEpisode
+      ? `Seerr requests whole seasons, so this asks for all of ${seasonName(seerr.matchSeason)}`
+      : "Send this title to Seerr");
   return `<button class="request-btn" type="button" data-request="${item.id}" title="${buttonTitle}">${buttonText}</button>`;
 }
 
@@ -1329,8 +1338,10 @@ function openMatchModal(id, trigger) {
   state.matchModalBackend = activeRequestBackend();
   matchReturnFocus = trigger;
   els.matchModalTitle.textContent = `Find a ${activeRequestBackend() === "sonarr" ? "Sonarr" : "Seerr"} match`;
-  els.matchModalCopy.textContent = `Choose the series that matches ${item.title}. Saving a match updates its status; use the request button when you are ready to request it.`;
-  els.matchSearchInput.value = item.englishTitle || item.title || item.romajiTitle || "";
+  const current = requestState(item);
+  els.matchModalCopy.textContent = `Choose the series that matches ${item.title}. If it belongs to a show under another name, search for that show and choose the season or episode. Saving a match does not request anything.`;
+  els.matchSearchInput.value = (current.manualMatch && current.title)
+    || item.englishTitle || item.title || item.romajiTitle || "";
   els.matchReset.hidden = !requestState(item).manualMatch;
   els.matchResults.innerHTML = "";
   els.matchModal.hidden = false;
@@ -1377,8 +1388,10 @@ async function searchMatches() {
           <p>${escapeHtml(result.overview || "No overview available.")}</p>
           <div class="match-result-actions">
             <button class="request-btn" type="button" data-use-match="${escapeHtml(result.mediaId)}">Use match</button>
+            <button class="anilist-btn" type="button" data-pick-match="${escapeHtml(result.mediaId)}" aria-expanded="false">Choose season or episode</button>
             ${external ? `<a class="anilist-btn external-link" href="${escapeHtml(external)}" target="_blank" rel="noopener noreferrer">Open in ${name}</a>` : ""}
           </div>
+          <div class="match-target" data-match-target hidden></div>
         </div>
       </article>`;
     }).join("");
@@ -1391,14 +1404,99 @@ async function searchMatches() {
   }
 }
 
-async function saveMatch(mediaId = null) {
+async function fetchMatchOptions(path, params) {
+  const query = new URLSearchParams({ backend: state.matchModalBackend, ...params });
+  const response = await fetch(`/api/matches/${path}?${query}`);
+  if (!response.ok) throw new Error(await readError(response));
+  return response.json();
+}
+
+async function toggleMatchTarget(button) {
+  const panel = button.closest(".match-result").querySelector("[data-match-target]");
+  const open = panel.hidden;
+  els.matchResults.querySelectorAll("[data-match-target]").forEach((other) => { other.hidden = true; });
+  els.matchResults.querySelectorAll("[data-pick-match]").forEach((other) => { other.setAttribute("aria-expanded", "false"); });
+  if (!open) return;
+  panel.hidden = false;
+  button.setAttribute("aria-expanded", "true");
+  if (panel.dataset.loaded) return;
+  panel.dataset.loaded = "true";
+  const mediaId = button.dataset.pickMatch;
+  const item = state.items.find((anime) => String(anime.id) === String(state.matchModalItemId));
+  const current = requestState(item);
+  const saved = current.manualMatch && Number.isInteger(current.matchSeason)
+    && String(current.tmdbId || current.tvdbId) === String(mediaId) ? current : null;
+  panel.innerHTML = '<p role="status">Loading seasons…</p>';
+  try {
+    const payload = await fetchMatchOptions("seasons", { mediaId });
+    if (!panel.isConnected) return;
+    if (!payload.seasons.length) {
+      panel.innerHTML = '<p role="status">No seasons are listed for this series.</p>';
+      return;
+    }
+    const numbers = payload.seasons.map((season) => season.seasonNumber);
+    const standalone = ["MOVIE", "SPECIAL", "OVA"].includes(String(item?.format || "").toUpperCase());
+    const initial = [saved?.matchSeason, standalone ? 0 : null, current.targetSeason]
+      .find((number) => numbers.includes(number)) ?? numbers.find((number) => number > 0) ?? numbers[0];
+    const note = state.matchModalBackend === "seerr"
+      ? "Seerr requests and tracks whole seasons. An episode shows the status of its season, and requesting it asks for the whole season."
+      : (payload.episodesSelectable
+        ? "Choosing an episode requests only that episode."
+        : "Add this series to Sonarr first if you want to choose a single episode.");
+    panel.innerHTML = `
+      <label><span>Season</span><select data-match-season>${payload.seasons.map((season) => `<option value="${season.seasonNumber}" ${season.seasonNumber === initial ? "selected" : ""}>${escapeHtml(season.label)}${season.episodeCount ? ` (${season.episodeCount} episode${season.episodeCount === 1 ? "" : "s"})` : ""}</option>`).join("")}</select></label>
+      ${payload.episodesSelectable ? '<label><span>Episode</span><select data-match-episode></select></label>' : ""}
+      <p>${note}</p>
+      <p data-match-target-status role="status"></p>
+      <button class="request-btn" type="button" data-save-target="${escapeHtml(mediaId)}">Save season match</button>`;
+    const seasonSelect = panel.querySelector("[data-match-season]");
+    const episodeSelect = panel.querySelector("[data-match-episode]");
+    const status = panel.querySelector("[data-match-target-status]");
+    const save = panel.querySelector("[data-save-target]");
+    const syncSave = () => {
+      save.textContent = episodeSelect?.value ? "Save episode match" : "Save season match";
+    };
+    const loadEpisodes = async (selectedEpisode = null) => {
+      if (!episodeSelect) return;
+      const season = seasonSelect.value;
+      episodeSelect.innerHTML = '<option value="">Whole season</option>';
+      syncSave();
+      status.textContent = "Loading episodes…";
+      try {
+        const listed = await fetchMatchOptions("episodes", { mediaId, season });
+        // A slower answer for a season chosen earlier must not replace this list.
+        if (!panel.isConnected || seasonSelect.value !== season) return;
+        episodeSelect.innerHTML += listed.episodes.map((episode) => {
+          const date = episode.airDate ? ` (${formatDate(episode.airDate)})` : "";
+          return `<option value="${episode.episodeNumber}">${escapeHtml(`${episode.episodeNumber}. ${episode.title || "Untitled"}${date}`)}</option>`;
+        }).join("");
+        if (listed.episodes.some((episode) => episode.episodeNumber === selectedEpisode)) {
+          episodeSelect.value = String(selectedEpisode);
+        }
+        status.textContent = "";
+        syncSave();
+      } catch (error) {
+        if (panel.isConnected && seasonSelect.value === season) status.textContent = `Unable to load episodes: ${error.message}`;
+      }
+    };
+    seasonSelect.addEventListener("change", () => { void loadEpisodes(); });
+    episodeSelect?.addEventListener("change", syncSave);
+    await loadEpisodes(saved?.matchSeason === initial ? saved.matchEpisode : null);
+  } catch (error) {
+    // Let the next click try again.
+    delete panel.dataset.loaded;
+    if (panel.isConnected) panel.innerHTML = `<p role="status">Unable to load seasons: ${escapeHtml(error.message)}</p>`;
+  }
+}
+
+async function saveMatch(mediaId = null, target = {}) {
   const itemId = state.matchModalItemId;
   const item = state.items.find((anime) => String(anime.id) === String(itemId));
   if (!item || state.matchBusy) return;
   matchSearchController?.abort();
   matchSearchController = null;
   state.matchBusy = true;
-  els.matchModal.querySelectorAll("button, input").forEach((control) => { control.disabled = true; });
+  els.matchModal.querySelectorAll("button, input, select").forEach((control) => { control.disabled = true; });
   els.matchStatus.textContent = mediaId ? "Saving match…" : "Restoring automatic matching…";
   els.matchStatus.focus();
   try {
@@ -1406,7 +1504,7 @@ async function saveMatch(mediaId = null) {
     const response = await fetch(`/api/anime/${encodeURIComponent(itemId)}/match${mediaId ? "" : `?backend=${encodeURIComponent(backend)}`}`, {
       method: mediaId ? "PUT" : "DELETE",
       headers: { "Content-Type": "application/json" },
-      ...(mediaId ? { body: JSON.stringify({ backend, mediaId: Number(mediaId) }) } : {}),
+      ...(mediaId ? { body: JSON.stringify({ backend, mediaId: Number(mediaId), ...target }) } : {}),
     });
     if (!response.ok) throw new Error(await readError(response));
     const payload = await response.json();
@@ -1434,7 +1532,7 @@ async function saveMatch(mediaId = null) {
     els.matchStatus.textContent = `Unable to ${mediaId ? "save" : "reset"} match: ${error.message}`;
   } finally {
     state.matchBusy = false;
-    els.matchModal.querySelectorAll("button, input").forEach((control) => { control.disabled = false; });
+    els.matchModal.querySelectorAll("button, input, select").forEach((control) => { control.disabled = false; });
   }
 }
 
@@ -1451,6 +1549,11 @@ function renderRequestModal(item) {
     request.state === "missing"
       ? `Choose the Sonarr Direct options for ${item.title}.`
       : `Choose how Sonarr Direct should update ${item.title}.`;
+  const singleEpisode = Boolean(request.matchEpisode);
+  if (singleEpisode) {
+    els.requestModalCopy.textContent = `Weebarr will monitor only ${request.matchLabel} of ${request.title} for ${item.title}.`;
+  }
+  document.querySelectorAll("[data-season-request-option]").forEach((option) => { option.hidden = singleEpisode; });
   if (els.requestModalMonitorMode) {
     els.requestModalMonitorMode.value = request.monitorModeDefault || "all";
   }
@@ -1461,9 +1564,9 @@ function renderRequestModal(item) {
     els.requestModalSeasonFolder.checked = Boolean(request.seasonFolderDefault);
   }
   if (els.requestModalSeasonGroup && els.requestModalSeasons) {
-    const canSelect = Boolean(request.seasonSelectionEnabled && catalogSeasons.length);
+    const canSelect = Boolean((request.seasonSelectionEnabled || request.matchLabel) && catalogSeasons.length && !singleEpisode);
     els.requestModalSeasonGroup.hidden = !canSelect;
-    els.requestModalSeasonFallback.hidden = canSelect;
+    els.requestModalSeasonFallback.hidden = canSelect || singleEpisode;
     els.requestModalSeasons.innerHTML = canSelect
       ? catalogSeasons
         .map((seasonNumber) => `
@@ -1473,7 +1576,7 @@ function renderRequestModal(item) {
               value="${seasonNumber}"
               ${selectedSeasons.includes(seasonNumber) ? "checked" : ""}
             />
-            <span>Season ${seasonNumber}</span>
+            <span>${seasonName(seasonNumber)}</span>
           </label>
         `)
         .join("")
@@ -1522,6 +1625,8 @@ async function performRequest(item, extraOptions = null) {
         season: item.season,
         year: item.seasonYear,
         seasons: request.requestSeasons,
+        matchSeason: request.matchSeason ?? null,
+        matchEpisode: request.matchEpisode ?? null,
         options: extraOptions,
       }),
     });
@@ -1733,6 +1838,17 @@ els.matchSearchForm?.addEventListener("submit", (event) => {
 els.matchResults?.addEventListener("click", (event) => {
   const button = event.target.closest("[data-use-match]");
   if (button) void saveMatch(button.dataset.useMatch);
+  const pick = event.target.closest("[data-pick-match]");
+  if (pick) void toggleMatchTarget(pick);
+  const save = event.target.closest("[data-save-target]");
+  if (save) {
+    const panel = save.closest("[data-match-target]");
+    const episode = panel.querySelector("[data-match-episode]")?.value;
+    void saveMatch(save.dataset.saveTarget, {
+      seasonNumber: Number(panel.querySelector("[data-match-season]").value),
+      ...(episode ? { episodeNumber: Number(episode) } : {}),
+    });
+  }
 });
 
 els.matchReset?.addEventListener("click", () => { void saveMatch(); });
@@ -1879,7 +1995,7 @@ document.addEventListener("keydown", (event) => {
       return;
     }
     if (event.key === "Tab") {
-      const controls = [...els.matchModal.querySelectorAll('button:not(:disabled), input:not(:disabled), a[href]')].filter((control) => control.getClientRects().length);
+      const controls = [...els.matchModal.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]')].filter((control) => control.getClientRects().length);
       const first = controls[0];
       const last = controls[controls.length - 1];
       if (!first) { event.preventDefault(); return; }

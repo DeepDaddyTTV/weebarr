@@ -306,7 +306,7 @@
             <p>Sonarr lookup did not expose usable season details for this title, so only monitor and search controls are available for this request.</p>
           </div>
           <div class="form-grid">
-            <label>
+            <label data-season-request-option>
               <span>Monitor Mode</span>
               <div class="ui-select" data-ui-select="requestModalMonitorMode">
                 <select id="requestModalMonitorMode" name="monitorMode">
@@ -335,7 +335,7 @@
               <small>Trigger Sonarr to search right after the add or update is submitted.</small>
             </div>
 
-            <div class="full-width settings-plain-toggle settings-plain-toggle-connection">
+            <div data-season-request-option class="full-width settings-plain-toggle settings-plain-toggle-connection">
               <span class="settings-plain-toggle-title">Season Folder</span>
               <label class="toggle-switch" for="requestModalSeasonFolder" aria-label="Use season folders in Sonarr">
                 <input id="requestModalSeasonFolder" name="seasonFolder" type="checkbox" checked />

@@ -27,7 +27,7 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
@@ -56,7 +56,7 @@ from src.weebarr.auth import (
     verify_local_credentials,
 )
 from src.weebarr.runtime import web_root
-from src.weebarr.services import WeebarrService
+from src.weebarr.services import MatchTarget, WeebarrService
 from src.weebarr.settings import (
     AUTOMATION_BUCKET_KEYS,
     DEFAULT_AUTOMATION_BUCKETS,
@@ -115,6 +115,8 @@ class RequestPayload(BaseModel):
     year: Optional[int] = None
     seasons: Optional[Union[list[int], str]] = None
     options: Optional["SonarrRequestOptionsPayload"] = None
+    match_season: Optional[int] = Field(default=None, alias="matchSeason", ge=0)
+    match_episode: Optional[int] = Field(default=None, alias="matchEpisode", ge=1)
 
 
 class SonarrRequestOptionsPayload(BaseModel):
@@ -138,6 +140,18 @@ class AnimeMatchPayload(BaseModel):
 
     backend: Literal["seerr", "sonarr"]
     media_id: int = Field(..., alias="mediaId", gt=0, strict=True)
+    season_number: Optional[int] = Field(
+        default=None, alias="seasonNumber", ge=0, strict=True
+    )
+    episode_number: Optional[int] = Field(
+        default=None, alias="episodeNumber", gt=0, strict=True
+    )
+
+    @model_validator(mode="after")
+    def episode_needs_season(self) -> "AnimeMatchPayload":
+        if self.episode_number is not None and self.season_number is None:
+            raise ValueError("Choose a season for this episode.")
+        return self
 
 
 class ConnectionPayload(BaseModel):
@@ -778,6 +792,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     or request_state.get("targetMonitored")
                     # Without a known season this would request the whole series.
                     or request_state.get("seasonUnresolved")
+                    # Seerr would request the whole season for one episode.
+                    or (
+                        request_state.get("matchEpisode") is not None
+                        and settings_now.active_request_backend == "seerr"
+                    )
                     or (
                         not request_state.get("manualMatch")
                         and isinstance(score, int)
@@ -809,6 +828,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         seasons=request_state.get("requestSeasons")
                         or settings_now.seerr_request_seasons,
                         options=request_options,
+                        **(
+                            {"episode": request_state["matchEpisode"]}
+                            if request_state.get("matchEpisode") is not None
+                            else {}
+                        ),
                     )
                     record = settings_store.record_request(
                         {
@@ -902,7 +926,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 request_state = dict(
                     enriched.get("request") or enriched.get("seerr") or {}
                 )
-                if request_state.get("state") in {
+                assigned_season = request_state.get("matchSeason")
+                # An older request may be for a different show or season.
+                covers_match = assigned_season is None or (
+                    weebarr_request["tmdbId"] == request_state.get("tmdbId")
+                    and assigned_season in weebarr_request["requestSeasons"]
+                )
+                if covers_match and request_state.get("state") in {
                     "missing",
                     "season_missing",
                     "missing_mapping",
@@ -2266,6 +2296,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 detail="Match search failed. Check the backend connection and retry.",
             ) from exc
 
+    @app.get("/api/matches/seasons")
+    async def match_seasons(
+        media_id: int = Query(..., alias="mediaId", gt=0),
+        backend: str = Query(..., pattern="^(seerr|sonarr)$"),
+    ) -> dict[str, Any]:
+        try:
+            return await service.match_seasons(backend, media_id)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.exception("Season lookup failed")
+            raise HTTPException(
+                status_code=502, detail="Seasons could not be loaded. Try again."
+            ) from exc
+
+    @app.get("/api/matches/episodes")
+    async def match_episodes(
+        media_id: int = Query(..., alias="mediaId", gt=0),
+        season: int = Query(..., ge=0),
+        backend: str = Query(..., pattern="^(seerr|sonarr)$"),
+    ) -> dict[str, Any]:
+        try:
+            return await service.match_episodes(backend, media_id, season)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.exception("Episode lookup failed")
+            raise HTTPException(
+                status_code=502, detail="Episodes could not be loaded. Try again."
+            ) from exc
+
     @app.put("/api/anime/{anime_id}/match")
     async def save_anime_match(
         anime_id: int, payload: AnimeMatchPayload
@@ -2273,16 +2334,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if anime_id <= 0:
             raise HTTPException(status_code=400, detail="AniList ID must be positive.")
         base_url = service.match_target(payload.backend)
+        target = (
+            MatchTarget(payload.season_number, payload.episode_number)
+            if payload.season_number is not None
+            else None
+        )
         try:
             anime = await service.anime_match_context(anime_id)
             # Revalidate the selection against the server rather than a cached search.
             service.clear_cache()
             state = await service.match_candidate_state(
-                anime, payload.backend, payload.media_id
+                anime, payload.backend, payload.media_id, target
             )
             service.ensure_match_target(payload.backend, base_url)
             settings_store.save_manual_match(
-                payload.backend, base_url, anime_id, payload.media_id
+                payload.backend,
+                base_url,
+                anime_id,
+                payload.media_id,
+                payload.season_number,
+                payload.episode_number,
             )
             service.clear_cache()
             return {
@@ -2344,10 +2415,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             manual_state: dict[str, Any] | None = None
+            target: MatchTarget | None = None
             if payload.anime_id is not None:
                 manual_id = service._manual_match_id(
                     {"id": payload.anime_id}, settings_now.active_request_backend
                 )
+                target = service.manual_match_target(
+                    {"id": payload.anime_id}, settings_now.active_request_backend
+                )
+                # Clients that know about assignments say which one they showed.
+                if "match_season" in payload.model_fields_set and (
+                    payload.match_season,
+                    payload.match_episode,
+                ) != (target or (None, None)):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="The selected match changed. Refresh before requesting.",
+                    )
                 if manual_id is not None:
                     selected_id = (
                         payload.tvdb_id
@@ -2362,7 +2446,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     anime = await service.anime_match_context(payload.anime_id)
                     try:
                         manual_state = await service.match_candidate_state(
-                            anime, settings_now.active_request_backend, manual_id
+                            anime,
+                            settings_now.active_request_backend,
+                            manual_id,
+                            target,
                         )
                     except (httpx.HTTPError, HTTPException) as exc:
                         raise HTTPException(
@@ -2379,13 +2466,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if settings_now.active_request_backend == "seerr"
                 else "all"
             )
+            seasons = payload.seasons or default_seasons
+            if target is not None and (
+                target.episode is not None
+                or settings_now.active_request_backend == "seerr"
+                or not payload.seasons
+            ):
+                seasons = [target.season]
             result = await service.request_title(
                 media_id=payload.media_id,
                 title=payload.title,
                 tvdb_id=payload.tvdb_id,
-                seasons=payload.seasons or default_seasons,
+                seasons=seasons,
                 options=request_options,
+                **({"episode": target.episode} if target is not None else {}),
             )
+            if (
+                target is not None
+                and manual_state is not None
+                and settings_now.active_request_backend == "sonarr"
+            ):
+                # The request went through, so a failed refresh must not hide that.
+                with contextlib.suppress(httpx.HTTPError, HTTPException):
+                    result["requestState"] = await service.match_candidate_state(
+                        anime, "sonarr", int(manual_state["tvdbId"]), target
+                    )
             request_state = result.get("requestState") or {
                 "backend": settings_now.active_request_backend,
                 "state": "requested",

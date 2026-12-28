@@ -84,7 +84,7 @@ Seerr or Sonarr did not answer for that title. Choose **Refresh** to try again. 
 
 ## A title shows `Movie`
 
-Weebarr requests TV series, so it does not match movies on its own. If the backend lists the title as a series, choose `Find match` in its details.
+Weebarr requests TV series, so it does not match movies on its own. If the backend lists the title as a series, choose `Find match` in its details. If the movie is an episode or special of a show, search for that show in `Find match` and use `Choose season or episode`.
 
 ## Weebarr says the config file is damaged
 

@@ -173,7 +173,7 @@ If you switch to Sonarr Direct, Weebarr uses the saved Sonarr defaults you choos
 
 Matched titles offer `Open in Seerr` or `Open in Sonarr`. Sonarr links open the existing series when it is in your library, or its add-series page when it is only a catalog match.
 
-For a title with no confident match, use `Find match`, edit the search title if needed, review the results, and choose `Use match`. Saving a match updates the title's backend status; use the separate request action when you want to request it. `Change match` replaces a match, and `Reset match` clears a saved manual choice so automatic matching can run again. Choices persist in `/config/weebarr.json` for each AniList ID, backend, and server.
+For a title with no confident match, use `Find match`, edit the search title if needed, review the results, and choose `Use match`. Saving a match updates the title's backend status; use the separate request action when you want to request it. `Change match` replaces a match, and `Reset match` clears a saved manual choice so automatic matching can run again. `Choose season or episode` assigns a movie, special, or separately listed season to part of an existing show. Choices persist in `/config/weebarr.json` for each AniList ID, backend, and server.
 
 ## API
 

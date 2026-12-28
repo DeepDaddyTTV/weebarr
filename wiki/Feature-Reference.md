@@ -81,6 +81,27 @@ Use `Change match` if an automatic or saved match points to the wrong series. Fo
 
 Manual choices survive restarts and updates in `/config/weebarr.json`. Each choice belongs to one AniList ID, backend, and server, so a choice for Seerr is separate from a choice for Sonarr or a different server.
 
+### Assign a title to a season or episode
+
+AniList sometimes lists a movie, special, or season on its own when Seerr or Sonarr keeps it inside an existing show. To match it:
+
+1. Open `Find match` or `Change match` and search for the show it belongs to.
+2. Choose `Choose season or episode` on that show.
+3. Pick the season. `Specials` is season 0, where movies and specials usually are.
+4. For a single movie or special, also pick the episode. Leave `Whole season` selected otherwise.
+5. Choose `Save season match` or `Save episode match`.
+
+The title's status and requests then follow that season or episode only.
+
+| | Season | Episode |
+| --- | --- | --- |
+| Sonarr Direct | Requests that season. | Monitors and searches for only that episode. The show must already be in Sonarr. |
+| Seerr | Requests that season. | Shows the season's status and requests the whole season, because Seerr cannot request one episode. Automation skips these titles. |
+
+Seerr accepts requests for `Specials` only when **Allow Special Episodes Requests** is on in Seerr.
+
+If the season or episode is later removed or renumbered, the title shows `Manual match unavailable` until you choose again.
+
 ## Requests Page
 
 The Requests page only shows requests made through Weebarr.

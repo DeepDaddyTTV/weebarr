@@ -68,8 +68,33 @@ def match_server_key(base_url: str) -> str:
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
 
-def _normalize_manual_matches(value: Any) -> dict[str, dict[str, dict[str, int]]]:
-    matches: dict[str, dict[str, dict[str, int]]] = {}
+def _is_whole_number(value: Any, minimum: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+
+
+def _normalize_manual_match(value: Any) -> int | dict[str, int] | None:
+    """Accept a plain media ID, or one assigned to a season or an episode."""
+
+    if _is_whole_number(value, 1):
+        return cast(int, value)
+    if not isinstance(value, dict):
+        return None
+    media_id, season = value.get("media_id"), value.get("season")
+    if not _is_whole_number(media_id, 1) or not _is_whole_number(season, 0):
+        return None
+    match = {"media_id": cast(int, media_id), "season": cast(int, season)}
+    if "episode" in value:
+        # Dropping only the episode would silently widen the match to a season.
+        if not _is_whole_number(value["episode"], 1):
+            return None
+        match["episode"] = value["episode"]
+    return match
+
+
+def _normalize_manual_matches(
+    value: Any,
+) -> dict[str, dict[str, dict[str, int | dict[str, int]]]]:
+    matches: dict[str, dict[str, dict[str, int | dict[str, int]]]] = {}
     if not isinstance(value, dict):
         return matches
     for backend in REQUEST_BACKENDS:
@@ -79,18 +104,17 @@ def _normalize_manual_matches(value: Any) -> dict[str, dict[str, dict[str, int]]
         for server, entries in servers.items():
             if not isinstance(server, str) or not isinstance(entries, dict):
                 continue
-            for anime_id, media_id in entries.items():
+            for anime_id, entry in entries.items():
+                match = _normalize_manual_match(entry)
                 if (
                     isinstance(anime_id, str)
                     and anime_id.isdigit()
                     and int(anime_id) > 0
-                    and isinstance(media_id, int)
-                    and not isinstance(media_id, bool)
-                    and media_id > 0
+                    and match is not None
                 ):
                     matches.setdefault(backend, {}).setdefault(server, {})[
                         str(int(anime_id))
-                    ] = media_id
+                    ] = match
     return matches
 
 
@@ -544,7 +568,7 @@ def _normalize_request_record(value: Any) -> dict[str, Any] | None:
                 for season_id in (
                     _normalize_optional_int(part) for part in request_seasons
                 )
-                if season_id is not None and season_id > 0
+                if season_id is not None and season_id >= 0
             }
         )
         if isinstance(request_seasons, list)
@@ -602,7 +626,7 @@ class Settings:
     sonarr_default_season_folder: bool = True
     sonarr_language_profile_id: int | None = None
     sonarr_tags: list[int] | None = None
-    manual_matches: dict[str, dict[str, dict[str, int]]] | None = None
+    manual_matches: dict[str, dict[str, dict[str, int | dict[str, int]]]] | None = None
     request_timeout_seconds: float = 20.0
     audio_lookup_enabled: bool = True
     audio_cache_ttl_seconds: int = 86400
@@ -995,6 +1019,8 @@ class SettingsStore:
         base_url: str,
         anime_id: int,
         media_id: int | None,
+        season: int | None = None,
+        episode: int | None = None,
     ) -> Settings:
         """Save or remove one server-specific AniList mapping."""
 
@@ -1002,19 +1028,27 @@ class SettingsStore:
             raise ValueError("invalid manual match")
         if media_id is not None and (isinstance(media_id, bool) or media_id <= 0):
             raise ValueError("invalid manual match media ID")
+        entry: int | dict[str, int] | None = media_id
+        if season is not None or episode is not None:
+            target = {"media_id": media_id, "season": season}
+            if episode is not None:
+                target["episode"] = episode
+            entry = _normalize_manual_match(target)
+            if entry is None:
+                raise ValueError("invalid manual match season or episode")
         with self._lock:
             payload = self._load_payload()
             matches = _normalize_manual_matches(payload.get("manual_matches"))
             server_key = match_server_key(base_url)
             entries = matches.setdefault(backend, {}).setdefault(server_key, {})
-            if media_id is None:
+            if entry is None:
                 entries.pop(str(anime_id), None)
                 if not entries:
                     matches[backend].pop(server_key, None)
                 if not matches[backend]:
                     matches.pop(backend, None)
             else:
-                entries[str(anime_id)] = media_id
+                entries[str(anime_id)] = entry
             payload["manual_matches"] = matches
             return self._commit(payload)
 
