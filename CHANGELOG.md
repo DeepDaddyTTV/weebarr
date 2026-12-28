@@ -61,6 +61,10 @@ This release fixes security problems. Update as soon as you can, and back up `/c
 - **Color Picker** keeps transparency when you save a theme.
 - Desktop builds no longer stop an unrelated program that reused Weebarr's old process ID.
 
+### Docs
+
+- The [docs site](https://deepdaddyttv.github.io/weebarr/) is now the only wiki. The separate GitHub Wiki is retired.
+
 ## [0.3.4] - 2026-12-16
 
 ### Fixed
