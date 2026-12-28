@@ -52,7 +52,7 @@ cat >>"$work/notes.md" <<NOTES
 - \`deepdaddyttv/weebarr:$version\`
 NOTES
 
-gh run download "$run_id" --repo "$repo" --dir "$work/artifacts"
+gh run download "$run_id" --repo "$repo" --pattern "native-*" --dir "$work/artifacts"
 mkdir "$work/files"
 find "$work/artifacts" -type f -exec mv {} "$work/files/" \;
 for suffix in Windows-x64-Setup.exe macOS.dmg Linux-amd64.deb Linux-x86_64.rpm \
