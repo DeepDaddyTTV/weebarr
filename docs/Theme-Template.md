@@ -103,6 +103,8 @@ The important theme token groups are:
 - `text`, `muted`, `subtle`: typography levels
 - `cyan`, `pink`, `purple`, `green`, `warning`: accent colors
 
+In light mode, Weebarr uses darker text versions of the five default accents. If your theme changes an accent, Weebarr uses your color for text too, so pick one that is readable on a light background.
+
 ## Good Theme Authoring Tips
 
 - Keep enough contrast between `text` and `panel`

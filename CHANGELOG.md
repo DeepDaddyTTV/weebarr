@@ -41,6 +41,10 @@ This release fixes security problems. Update as soon as you can, and back up `/c
 
 ### Fixed
 
+- Light mode uses darker cyan, pink, purple, green, and yellow text, so statuses, links, and buttons are easier to read.
+- Settings, open series details on small screens, and the mobile menu bar now use light backgrounds in light mode. Their text was hard to see before.
+- Sign-in and setup pages stay dark in every mode, to match their artwork.
+- Request buttons use a deeper pink that makes the white label easier to read.
 - A settings value that Weebarr rejects is no longer saved, so it cannot stop the next start.
 - A damaged settings file is no longer treated as a new install or overwritten.
 - Requesting a season in Sonarr Direct no longer changes the other seasons you monitor.

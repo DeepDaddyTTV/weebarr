@@ -1,6 +1,7 @@
 import asyncio
 import json
 from io import BytesIO
+from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -2730,3 +2731,22 @@ def test_request_title_dispatches_to_sonarr_when_active_backend_is_sonarr():
     assert captured["tvdb_id"] == 12345
     assert captured["seasons"] == [4]
     assert captured["options"] == {"selectedSeasons": [4]}
+
+
+def test_light_mode_uses_readable_accent_text():
+    root = Path(__file__).resolve().parents[2] / "src" / "web" / "static"
+    script = (root / "js" / "theme.js").read_text(encoding="utf-8")
+    styles = (root / "css" / "weebarr.css").read_text(encoding="utf-8")
+
+    for accent, ink in {
+        "#28c7ff": "#006f9c",
+        "#ff3c7d": "#c2185b",
+        "#b466ff": "#8a35d6",
+        "#55e18d": "#127a4a",
+        "#ffd166": "#8a5a00",
+    }.items():
+        assert f'"{accent}": "{ink}"' in script
+    for name in ("cyan", "pink", "purple", "green", "warning"):
+        assert f'"--{name}-ink": accentInk(tokens.{name}, mode)' in script
+        assert f"  color: var(--{name});" not in styles
+    assert "--pink-fill: #d81b5c;" in styles

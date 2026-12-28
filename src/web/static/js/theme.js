@@ -4,6 +4,14 @@
   const rightNavigationKey = "weebarr-right-navigation";
   const mobileNavigation = window.matchMedia("(max-width: 1024px)");
   const prefersLight = window.matchMedia("(prefers-color-scheme: light)");
+  // Light-mode text colors for the default accents, which are too pale to read.
+  const lightAccentInks = {
+    "#28c7ff": "#006f9c",
+    "#ff3c7d": "#c2185b",
+    "#b466ff": "#8a35d6",
+    "#55e18d": "#127a4a",
+    "#ffd166": "#8a5a00",
+  };
   const state = {
     context: window.WEEBARR_THEME_CONTEXT || {
       activeThemeId: "neon-lights",
@@ -60,7 +68,12 @@
     return hexToRgba(value, alpha);
   }
 
-  function derivedThemeVariables(tokens) {
+  function accentInk(value, mode) {
+    if (mode !== "light") return value;
+    return lightAccentInks[String(value || "").toLowerCase()] || value;
+  }
+
+  function derivedThemeVariables(tokens, mode) {
     return {
       "--bg": tokens.bg,
       "--bg-2": tokens.bg2,
@@ -82,6 +95,11 @@
       "--purple": tokens.purple,
       "--green": tokens.green,
       "--warning": tokens.warning,
+      "--cyan-ink": accentInk(tokens.cyan, mode),
+      "--pink-ink": accentInk(tokens.pink, mode),
+      "--purple-ink": accentInk(tokens.purple, mode),
+      "--green-ink": accentInk(tokens.green, mode),
+      "--warning-ink": accentInk(tokens.warning, mode),
       "--hover-gradient": `linear-gradient(135deg, ${withAlpha(
         tokens.cyan,
         0.92,
@@ -147,15 +165,18 @@
     );
   }
 
-  function applyThemeTokens(tokens) {
-    Object.entries(derivedThemeVariables(tokens)).forEach(([key, value]) => {
+  function applyThemeTokens(tokens, mode) {
+    Object.entries(derivedThemeVariables(tokens, mode)).forEach(([key, value]) => {
       document.documentElement.style.setProperty(key, value);
     });
   }
 
   function applyThemeChoice(choice = readThemeChoice(), context = state.context) {
     state.context = context || state.context;
-    const resolved = resolveMode(choice);
+    // Sign-in and setup keep their dark artwork in every mode.
+    const resolved = ["auth", "setup", "setup-backend"].includes(document.body.dataset.page)
+      ? "dark"
+      : resolveMode(choice);
     const theme = activeTheme(state.context);
     const tokens =
       theme.tokens?.[resolved] || theme.tokens?.dark || theme.tokens?.light || {};
@@ -163,7 +184,7 @@
     document.body.dataset.themeChoice = choice;
     document.body.dataset.themePalette = theme.id || "neon-lights";
     writeThemeChoice(choice);
-    applyThemeTokens(tokens);
+    applyThemeTokens(tokens, resolved);
     document.querySelectorAll("[data-theme-choice]").forEach((button) => {
       button.classList.toggle("active", button.dataset.themeChoice === choice);
     });
