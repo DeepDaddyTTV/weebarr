@@ -2,12 +2,12 @@ name: CI Pipeline
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ main, dev ]
     paths-ignore:
       - '**.md'
       - 'docs/**'
   push:
-    branches: [ main ]
+    branches: [ main, dev ]
     paths-ignore:
       - '**.md'
       - 'docs/**'
