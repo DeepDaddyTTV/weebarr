@@ -2,7 +2,7 @@
 
 All notable changes to Weebarr will be documented in this file.
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-12-28
 
 This release fixes security problems. Update as soon as you can, and back up `/config` first.
 
@@ -13,6 +13,7 @@ This release fixes security problems. Update as soon as you can, and back up `/c
 - Plex sign-in now belongs to the Plex account that claimed Weebarr. Other accounts need a matching Plex username or email. Display names no longer count.
 - Behind a reverse proxy or tunnel, set `WEEBARR_TRUSTED_PROXIES` so sign-in limits apply to each visitor.
 - Other websites can no longer embed Weebarr in a frame.
+- If you go back to 0.3.4 later, season and episode choices are lost and API keys made in 0.4.0 stop working. Restore your `/config` backup, or choose the matches again and generate a new key.
 
 ### Security
 
@@ -34,7 +35,7 @@ This release fixes security problems. Update as soon as you can, and back up `/c
 
 ### Changed
 
-- With **Right-side navigation** on, the iPhone Duo home-screen app now places its buttons in the strip iOS reserves for the clock and camera, giving the page back the width the rail used. The buttons stay beside the strip when iOS does not make it available. Safari and other phones are unchanged.
+- With **Right-side navigation** on, the iPhone Duo home-screen app now places its buttons, including Back while the menu is open, in the strip iOS reserves for the clock and camera, giving the page back the width the rail used. The buttons stay beside the strip when iOS does not make it available. Safari and other phones are unchanged.
 - **Refresh** now asks Seerr or Sonarr for current statuses instead of using saved ones.
 - Statuses refresh every 15 minutes, separately from the season list.
 - Automation retries a failed scan after 1 hour, up to 3 times. It skips declined requests, uncertain matches, and seasons Sonarr already monitors.
