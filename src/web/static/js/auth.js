@@ -37,6 +37,9 @@ async function readError(response) {
   const text = await response.text();
   try {
     const payload = JSON.parse(text);
+    if (Array.isArray(payload.detail)) {
+      return payload.detail.map((entry) => entry.msg || String(entry)).join(" ");
+    }
     return payload.detail || text;
   } catch {
     return text;

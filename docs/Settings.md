@@ -63,6 +63,8 @@ You can import a theme by using either:
 
 Weebarr only accepts validated theme token manifests. It does not accept random CSS, JavaScript, or loose asset files.
 
+Links must point to a public address. A `theme.json` file can be up to 1 MB, and a zip up to 5 MB.
+
 ### Content Filter
 
 The Content Filter controls whether AniList adult-only titles are hidden.
@@ -135,6 +137,8 @@ The Automation tab includes actions such as:
 
 When enabling automation for the first time, Weebarr can optionally scan the current season immediately.
 
+If a request fails, Weebarr tries the scan again after 1 hour, up to 3 times.
+
 ### Automation Summary
 
 The summary panel shows:
@@ -170,6 +174,8 @@ Plex auth lets you sign in with Plex.
 You can use Plex auth by itself or together with a local account.
 
 When both local login and Plex login are configured, either sign-in method can be used.
+
+Plex sign-in belongs to the Plex account that claimed Weebarr. Changing your password signs out your other browsers.
 
 ## API Tab
 
@@ -314,5 +320,7 @@ This includes:
 - imported themes
 
 Theme Mode is different. It is browser-local, so it follows the browser or device you are using.
+
+Weebarr also keeps the previous version of its settings in `weebarr.json.bak`. Both files hold keys and sign-in details, so keep them private.
 
 Back up your config folder before upgrading or moving Weebarr.

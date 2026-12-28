@@ -189,11 +189,13 @@
                 <option value="missing_mapping">No Sonarr match</option>
                 {% else %}
                 <option value="requested">Requested</option>
+                <option value="declined">Declined</option>
                 <option value="partial">Partially Available</option>
                 <option value="available">Available</option>
                 <option value="season_missing">Season Missing</option>
                 <option value="missing_mapping">Missing mapping</option>
                 {% endif %}
+                <option value="unavailable">Status unavailable</option>
               </select>
               <button id="statusFilterTrigger" class="ui-select-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="statusFilterMenu">
                 <span class="ui-select-value"></span>
@@ -348,7 +350,7 @@
         </form>
       </section>
     </div>
-    <script>
+    <script nonce="{{ request.state.csp_nonce }}">
       window.WEEBARR_DEFAULT_SEASON = "{{ default_season }}";
       window.WEEBARR_DEFAULT_YEAR = {{ default_year }};
       window.WEEBARR_PAGE = "{{ page_name }}";

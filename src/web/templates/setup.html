@@ -77,7 +77,7 @@
       </section>
     </main>
 
-    <script>
+    <script nonce="{{ request.state.csp_nonce }}">
       window.WEEBARR_THEME_CONTEXT = {{ theme_context | tojson }};
       window.WEEBARR_SETUP = {
         defaultMode: "local",

@@ -25,6 +25,15 @@ services:
     restart: unless-stopped
 ```
 
+### Container user
+
+Weebarr runs as user and group `1000`, and makes that user the owner of `/config` when it starts. To use another user, add its IDs to `environment`:
+
+```yaml
+      PUID: 1001
+      PGID: 1001
+```
+
 ## 2. Portainer Stack
 
 Weebarr can be deployed as a normal Portainer stack service.
@@ -50,6 +59,8 @@ Recommended edge behavior:
 - HSTS if you want strict TLS
 - rate limiting
 - optional extra auth in front of Weebarr
+
+Set `WEEBARR_TRUSTED_PROXIES` to the address of your proxy, as an IP or a range such as `172.18.0.0/16`. Without it, everyone behind the proxy shares one sign-in limit. List only proxies you control.
 
 ## 4. Cloudflare Tunnel
 

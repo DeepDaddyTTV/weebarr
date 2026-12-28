@@ -17,6 +17,14 @@ When Weebarr detects that Docker Hub has a newer published image than the contai
 
 This works the same whether your request backend is Seerr or Sonarr Direct.
 
+## Updating to 0.4.0
+
+Version 0.4.0 needs 3 checks:
+
+- Sign in once after updating.
+- The container now runs as user and group `1000`. If another user owns your config folder, set `PUID` and `PGID` to match.
+- Behind a reverse proxy or tunnel, set `WEEBARR_TRUSTED_PROXIES` to the proxy's address.
+
 ## Portainer
 
 If you update through Portainer:

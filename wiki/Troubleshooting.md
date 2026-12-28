@@ -76,7 +76,32 @@ Check:
   - Seerr: `Missing` or `Season Missing`
   - Sonarr Direct: `Missing`, `In Library`, or `Partially Available`
 
-Automation intentionally skips everything else, including `Requested`, `Available`, and unmatched titles. `Partially Available` is skipped in Seerr but not in Sonarr Direct.
+Automation intentionally skips everything else, including `Requested`, `Declined`, `Available`, movies, and unmatched titles. It also skips uncertain matches and seasons Sonarr already monitors. Use `Change match` to confirm the right series. `Partially Available` is skipped in Seerr but not in Sonarr Direct.
+
+## A title shows `Status unavailable`
+
+Seerr or Sonarr did not answer for that title. Choose **Refresh** to try again. If every title shows it, run the connection test under **Settings → Connections**.
+
+## A title shows `Movie`
+
+Weebarr requests TV series, so it does not match movies on its own. If the backend lists the title as a series, choose `Find match` in its details.
+
+## Weebarr says the config file is damaged
+
+Weebarr stops instead of replacing a settings file it cannot read.
+
+1. Stop Weebarr.
+2. Keep a copy of `weebarr.json` from your `/config` folder.
+3. Replace `weebarr.json` with `weebarr.json.bak`, which holds the settings from before the last save.
+4. Start Weebarr.
+
+## The container log says it is running as root
+
+The container user cannot write to `/config`. Set `PUID` and `PGID` to the user and group that own the folder, then recreate the container.
+
+## Sign-in says there were too many attempts
+
+Behind a reverse proxy, all visitors can share one limit. Set `WEEBARR_TRUSTED_PROXIES` to your proxy's address, such as `172.18.0.2` or `172.18.0.0/16`, then restart.
 
 ## Theme import fails
 

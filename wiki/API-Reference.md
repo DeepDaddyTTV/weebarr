@@ -143,6 +143,7 @@ Query params:
 - `season`
 - `year`
 - `perPage`
+- `refresh`: `true` asks the backend for current statuses
 
 ### `GET /api/anime/{anime_id}/characters`
 
@@ -202,6 +203,8 @@ Payload supports:
 
 - `season`
 - `year`
+
+Send both, or neither to scan the current season.
 
 > [!WARNING]
 > A manual scan ignores the saved cadence and can create real requests in the active backend.
@@ -293,8 +296,8 @@ Common status codes:
 - `404` for an anime or backend catalog entry not found
 - `409` for already-requested cases or backend/server conflicts
 - `422` for input validation failures
-- `429` for too many setup or sign-in attempts
+- `429` for too many setup, sign-in, or failed API key attempts
 - `502` when an upstream service fails
-- `503` when the active request backend is not configured
+- `503` when the active request backend is not configured, or the settings file is damaged
 
 Next: [Troubleshooting](Troubleshooting.md)

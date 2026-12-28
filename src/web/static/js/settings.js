@@ -182,6 +182,9 @@ async function readError(response) {
   const text = await response.text();
   try {
     const payload = JSON.parse(text);
+    if (Array.isArray(payload.detail)) {
+      return payload.detail.map((entry) => entry.msg || String(entry)).join(" ");
+    }
     return payload.detail || text;
   } catch {
     return text;
@@ -699,7 +702,7 @@ function buildColorPickerGrid() {
                       type="color"
                       data-theme-color-mode="${mode}"
                       data-theme-color-key="${field.key}"
-                      value="${tokens[mode]?.[field.key] || "#ffffff"}"
+                      value="${(tokens[mode]?.[field.key] || "#ffffff").slice(0, 7)}"
                     />
                   </label>
                 `,
@@ -723,7 +726,9 @@ function readColorPickerTokens() {
       const key = input.dataset.themeColorKey;
       if (!mode || !key) return;
       currentTokens[mode] = currentTokens[mode] || {};
-      currentTokens[mode][key] = input.value;
+      // Color inputs cannot hold transparency, so carry it over.
+      const alpha = String(currentTokens[mode][key] || "").slice(7);
+      currentTokens[mode][key] = `${input.value}${alpha}`;
     });
   return currentTokens;
 }

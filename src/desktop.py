@@ -189,9 +189,35 @@ def open_browser(host: str, port: int) -> None:
     webbrowser.open(app_url(host, port), new=2)
 
 
+def process_is_weebarr(pid: int) -> bool:
+    """Check that a saved process ID was not reused by another program."""
+
+    if os.name == "nt":
+        command = ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"]
+    else:
+        command = ["ps", "-p", str(pid), "-o", "args="]
+    try:
+        result = subprocess.run(
+            command, check=False, capture_output=True, text=True, timeout=10
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    output = result.stdout.lower()
+    if os.name == "nt" and not getattr(sys, "frozen", False):
+        return "python" in output
+    return (
+        "src.desktop" in output
+        or ("weebarr" in output and "--server" in output)
+        or (os.name == "nt" and "weebarr.exe" in output)
+    )
+
+
 def stop_running_server(state: DesktopState | None = None) -> bool:
     state = state or load_state()
     if state is None or state.pid is None:
+        clear_state()
+        return False
+    if not process_is_weebarr(state.pid):
         clear_state()
         return False
 

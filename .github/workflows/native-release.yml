@@ -12,7 +12,14 @@ on:
         type: string
 
 jobs:
+  verify:
+    name: Verify
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build-native:
+    needs: verify
     name: Build Native Installers (${{ matrix.label }})
     runs-on: ${{ matrix.runner }}
     permissions:
@@ -33,12 +40,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.release_tag || github.ref }}
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
           cache: 'pip'
@@ -64,7 +71,7 @@ jobs:
         run: python scripts/build_desktop_release.py --platform ${{ matrix.platform }}
 
       - name: Upload native artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: native-${{ matrix.platform }}
           path: dist-native/*
@@ -79,13 +86,13 @@ jobs:
 
     steps:
       - name: Download native artifacts
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           path: release-assets
           merge-multiple: true
 
       - name: Publish release assets
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: release-assets/*

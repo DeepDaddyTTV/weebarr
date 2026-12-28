@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import html
+import logging
 import re
 import time
 from collections import Counter
 from collections.abc import Callable
-from datetime import datetime, timezone
+from copy import deepcopy
+from datetime import date, datetime, timezone
 from typing import Any, cast
 from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 
@@ -16,6 +18,8 @@ import httpx
 from fastapi import HTTPException
 
 from src.weebarr.settings import SONARR_MONITOR_TYPES, Settings, match_server_key
+
+logger = logging.getLogger("weebarr.services")
 
 ANILIST_URL = "https://graphql.anilist.co"
 JIKAN_CHARACTERS_URL = "https://api.jikan.moe/v4/anime/{mal_id}/characters"
@@ -41,33 +45,43 @@ SOURCE_AUDIO = {
 SEERR_REQUESTED_STATES = {"requested", "partial", "available"}
 SONARR_REQUESTED_STATES = {"in_library", "partial", "available"}
 SONARR_AVAILABLE_MISSING_EPISODE_TOLERANCE = 2
-TITLE_SUFFIX_PATTERNS = (
-    (
-        re.compile(r"\s+(season|cour|part)\s+\d+\s*$", flags=re.IGNORECASE),
-        None,
-    ),
-    (
-        re.compile(r"\s+\d+(st|nd|rd|th)\s+season\s*$", flags=re.IGNORECASE),
-        None,
-    ),
-    (
-        re.compile(
-            r"(?P<base>.*?)(?P<number>\d+)(?P<label>st|nd|rd|th)\s+season\s*$",
-            flags=re.IGNORECASE,
-        ),
-        "Season {number}",
-    ),
-    (
-        re.compile(
-            r"(?P<base>.*?)(?P<label>season|cour|part)\s*(?P<number>\d+)\s*$",
-            flags=re.IGNORECASE,
-        ),
-        "{label} {number}",
-    ),
-    (
-        re.compile(r"(?P<base>.*?)(?P<number>\d+)\s*$", flags=re.IGNORECASE),
-        "Season {number}",
-    ),
+ROMAN_NUMERALS = {
+    "ii": 2,
+    "iii": 3,
+    "iv": 4,
+    "v": 5,
+    "vi": 6,
+    "vii": 7,
+    "viii": 8,
+    "ix": 9,
+    "x": 10,
+}
+SEASON_NUMBER_PATTERN = re.compile(
+    r"\bseason\s*(?P<after>\d{1,2})\b|\b(?P<before>\d{1,2})(?:st|nd|rd|th)\s+season\b",
+    flags=re.IGNORECASE,
+)
+PART_PATTERN = re.compile(
+    r"\b(?P<label>part|cour)\s*(?P<number>\d{1,2})\s*$", flags=re.IGNORECASE
+)
+FINAL_SEASON_PATTERN = re.compile(
+    r"\b(?:the\s+)?final\s+season\s*$", flags=re.IGNORECASE
+)
+# A bare ending number may be part of the name, as in "Mob Psycho 100".
+SEQUEL_NUMBER_PATTERN = re.compile(
+    r"^(?P<base>.*\w.*?)(?<!\bno\.)(?<!\bno)(?<!#)\s+"
+    r"(?P<number>[2-9]|1\d|viii|vii|vi|iv|ix|iii|ii|v|x)\s*$",
+    flags=re.IGNORECASE,
+)
+SEASON_PREMIERE_WINDOW_DAYS = 45
+MATCH_SCORE_THRESHOLD = 60
+STATUS_CACHE_PREFIXES = ("seerr-", "sonarr-", "seasonal:")
+BACKEND_ERRORS = (
+    httpx.HTTPError,
+    HTTPException,
+    AttributeError,
+    KeyError,
+    TypeError,
+    ValueError,
 )
 
 ANILIST_QUERY = """
@@ -318,6 +332,25 @@ def tmdb_image_url(path: str | None, size: str) -> str | None:
     return f"{TMDB_IMAGE_BASE_URL}/{size}{normalized}"
 
 
+def _containment_score(title: str, candidate: str) -> int:
+    """Score one title that begins with every word of the other."""
+
+    title_words = normalize_title(title).split()
+    candidate_words = normalize_title(candidate).split()
+    if len(title_words) <= len(candidate_words):
+        short, longer, longer_text = title_words, candidate_words, candidate
+    else:
+        short, longer, longer_text = candidate_words, title_words, title
+    if not short or longer[: len(short)] != short:
+        return 0
+    # One shared word only identifies a franchise when it stands alone before a
+    # subtitle, as in "Bleach: Thousand-Year Blood War".
+    lead = re.split(r":| [-–—]|[-–—] ", longer_text, maxsplit=1)[0]
+    if len(short) > 1 or normalize_title(lead).split() == short:
+        return 85
+    return 65
+
+
 def candidate_score(
     titles: list[str],
     candidate: dict[str, Any],
@@ -333,83 +366,91 @@ def candidate_score(
     best = 0
     for title in titles:
         normalized_title = normalize_title(title)
-        compact_candidate = compact_title(candidate_title)
-        compact_match = compact_title(title)
         if not normalized_title:
             continue
-        if normalized_title == normalized_candidate:
+        if normalized_title == normalized_candidate or compact_title(
+            title
+        ) == compact_title(candidate_title):
             best = max(best, 100)
-        elif compact_match and compact_match == compact_candidate:
-            best = max(best, 100)
-        elif (
-            normalized_title in normalized_candidate
-            or normalized_candidate in normalized_title
-        ):
-            best = max(best, 85)
-        elif (
-            compact_match
-            and compact_candidate
-            and (
-                compact_match in compact_candidate or compact_candidate in compact_match
-            )
-        ):
-            best = max(best, 85)
-        else:
-            title_tokens = set(normalized_title.split())
-            candidate_tokens = set(normalized_candidate.split())
-            overlap = title_tokens & candidate_tokens
-            if title_tokens:
-                best = max(best, int((len(overlap) / len(title_tokens)) * 70))
+            continue
+        title_tokens = set(normalized_title.split())
+        overlap = title_tokens & set(normalized_candidate.split())
+        best = max(
+            best,
+            _containment_score(title, candidate_title),
+            int((len(overlap) / len(title_tokens)) * 70),
+        )
 
     first_air = candidate.get("firstAirDate") or candidate.get("first_air_date") or ""
-    if start_year and first_air.startswith(str(start_year)):
+    if best and start_year and first_air.startswith(str(start_year)):
         best += 10
 
     return min(best, 110)
 
 
 def extract_installment_info(titles: list[str]) -> dict[str, Any]:
-    """Infer the franchise installment from AniList titles when present."""
+    """Infer the franchise installment from AniList titles when present.
 
-    for title in titles:
-        if not title:
-            continue
-        stripped = title.strip()
-        for pattern, template in TITLE_SUFFIX_PATTERNS:
-            match = pattern.match(stripped)
-            if not match:
-                continue
-            number = _coerce_int(match.groupdict().get("number"))
-            base = (match.groupdict().get("base") or "").strip(" :-")
-            if not number or not base:
-                continue
-            raw_label = match.groupdict().get("label")
-            if template:
-                label = template.format(
-                    label=(raw_label or "Season").title(),
-                    number=number,
-                )
-            else:
-                label = None
+    ``explicit`` is true only for season wording. Other ending numbers are hints
+    that must agree with the backend catalog before they select a season.
+    """
+
+    names = [title.strip() for title in titles if title and title.strip()]
+    for title in names:
+        match = SEASON_NUMBER_PATTERN.search(title)
+        number = int(match.group("after") or match.group("before")) if match else 0
+        base = title[: match.start()].strip(" :-") if match else ""
+        if number and base:
             return {
                 "seasonNumber": number,
-                "label": label or f"Season {number}",
+                "label": f"Season {number}",
                 "baseTitle": base,
+                "explicit": True,
             }
-    return {"seasonNumber": None, "label": None, "baseTitle": None}
+    for title in names:
+        match = PART_PATTERN.search(title)
+        if match or FINAL_SEASON_PATTERN.search(title):
+            return {
+                "seasonNumber": None,
+                "label": (
+                    f"{match.group('label').title()} {match.group('number')}"
+                    if match
+                    else "Final Season"
+                ),
+                "baseTitle": strip_installment_suffix(title),
+                "explicit": False,
+            }
+    for title in names:
+        match = SEQUEL_NUMBER_PATTERN.match(title)
+        if match:
+            raw_number = match.group("number").lower()
+            return {
+                "seasonNumber": ROMAN_NUMERALS.get(raw_number) or int(raw_number),
+                "label": None,
+                "baseTitle": match.group("base").strip(" :-"),
+                "explicit": False,
+            }
+    return {
+        "seasonNumber": None,
+        "label": None,
+        "baseTitle": None,
+        "explicit": False,
+    }
 
 
 def strip_installment_suffix(title: str) -> str:
     """Remove season/cour/part suffixes so franchise titles search cleanly."""
 
     stripped = title.strip()
-    for pattern, _template in TITLE_SUFFIX_PATTERNS:
-        match = pattern.match(stripped)
-        if not match:
-            continue
-        base = (match.groupdict().get("base") or "").strip(" :-")
+    for pattern in (PART_PATTERN, FINAL_SEASON_PATTERN, SEASON_NUMBER_PATTERN):
+        match = pattern.search(stripped)
+        base = stripped[: match.start()].strip(" :-") if match else ""
         if base:
-            return base
+            stripped = base
+    if stripped == title.strip():
+        match = SEQUEL_NUMBER_PATTERN.match(stripped)
+        if match:
+            return match.group("base").strip(" :-")
     return stripped
 
 
@@ -442,8 +483,12 @@ class TTLCache:
     def set(self, key: str, value: Any, ttl: int) -> None:
         self._store[key] = (time.time() + ttl, value)
 
-    def clear(self) -> None:
-        self._store.clear()
+    def clear(self, prefixes: tuple[str, ...] | None = None) -> None:
+        if prefixes is None:
+            self._store.clear()
+            return
+        for key in [key for key in self._store if key.startswith(prefixes)]:
+            self._store.pop(key, None)
 
 
 class WeebarrService:
@@ -466,6 +511,11 @@ class WeebarrService:
     def clear_cache(self) -> None:
         self.cache.clear()
 
+    def clear_status_cache(self) -> None:
+        """Drop backend status while keeping AniList and audio data."""
+
+        self.cache.clear(STATUS_CACHE_PREFIXES)
+
     @property
     def request_backend(self) -> str:
         return self.settings.active_request_backend
@@ -476,9 +526,46 @@ class WeebarrService:
         return SEERR_REQUESTED_STATES
 
     async def resolve_request_state(self, anime: dict[str, Any]) -> dict[str, Any]:
-        if self.request_backend == "sonarr":
+        backend = self.request_backend
+        if (
+            str(anime.get("format") or "").upper() == "MOVIE"
+            and self.settings.request_backend_configured
+            and self._manual_match_id(anime, backend) is None
+        ):
+            return {
+                "backend": backend,
+                "state": "unsupported",
+                "label": "Movie",
+                "requestable": False,
+            }
+        if backend == "sonarr":
             return await self._resolve_sonarr(anime)
         return await self._resolve_seerr(anime)
+
+    async def _status_or_unavailable(
+        self, anime: dict[str, Any], outage: list[bool]
+    ) -> dict[str, Any]:
+        """Keep one failed lookup from hiding the rest of the season."""
+
+        if not outage:
+            try:
+                return await self.resolve_request_state(anime)
+            except BACKEND_ERRORS as exc:
+                logger.warning(
+                    "Status lookup failed for AniList ID %s: %s", anime.get("id"), exc
+                )
+                if isinstance(exc, httpx.TransportError) or (
+                    isinstance(exc, httpx.HTTPStatusError)
+                    and exc.response.status_code in {401, 403}
+                ):
+                    # Every other title would wait for the same failure.
+                    outage.append(True)
+        return {
+            "backend": self.request_backend,
+            "state": "unavailable",
+            "label": "Status unavailable",
+            "requestable": False,
+        }
 
     def match_target(self, backend: str) -> str:
         """Reject a search or selection from a stale backend view."""
@@ -793,7 +880,18 @@ class WeebarrService:
         if cached:
             return cast(dict[str, Any], cached)
 
-        anime = await self._fetch_anilist(season, year, per_page)
+        list_key = (
+            f"anilist-season:{season}:{year}:{per_page}:"
+            f"{self.settings.content_filter_mode}"
+        )
+        listed = self.cache.get(list_key)
+        if listed is None:
+            listed = await self._fetch_anilist(season, year, per_page)
+            self.cache.set(
+                list_key, deepcopy(listed), self.settings.anilist_cache_ttl_seconds
+            )
+        anime = deepcopy(listed)
+        outage: list[bool] = []
         request_semaphore = asyncio.Semaphore(8)
         # Jikan is rate-limited, but serializing dub lookups makes cold loads feel stuck.
         # A moderate fan-out keeps the first render responsive while still falling back
@@ -803,7 +901,7 @@ class WeebarrService:
         async def enrich(item: dict[str, Any]) -> dict[str, Any]:
             async def resolve_request() -> dict[str, Any]:
                 async with request_semaphore:
-                    return await self.resolve_request_state(item)
+                    return await self._status_or_unavailable(item, outage)
 
             async def resolve_audio() -> dict[str, Any]:
                 async with audio_semaphore:
@@ -838,7 +936,10 @@ class WeebarrService:
             },
             "items": enriched,
         }
-        self.cache.set(cache_key, result, self.settings.anilist_cache_ttl_seconds)
+        ttl = self.settings.seerr_cache_ttl_seconds
+        self.cache.set(
+            cache_key, result, min(60, ttl) if stats.get("unavailable") else ttl
+        )
         return result
 
     async def _fetch_anilist(self, season: str, year: int, per_page: int) -> list[dict]:
@@ -1130,20 +1231,24 @@ class WeebarrService:
         cache_key = f"idsmoe-mal:{mal_id}"
         cached = self.cache.get(cache_key)
         if cached is not None:
-            return cast(int | None, cached)
+            return cast(int | None, cached["tmdb"])
 
         async with httpx.AsyncClient(
             timeout=self.settings.request_timeout_seconds
         ) as client:
             response = await client.get(IDS_MOE_URL.format(mal_id=mal_id))
             if response.status_code == 404:
-                self.cache.set(cache_key, None, self.settings.anilist_cache_ttl_seconds)
+                self.cache.set(
+                    cache_key, {"tmdb": None}, self.settings.anilist_cache_ttl_seconds
+                )
                 return None
             response.raise_for_status()
             payload = cast(dict[str, Any], response.json())
 
         tmdb_id = _coerce_int(payload.get("themoviedb"))
-        self.cache.set(cache_key, tmdb_id, self.settings.anilist_cache_ttl_seconds)
+        self.cache.set(
+            cache_key, {"tmdb": tmdb_id}, self.settings.anilist_cache_ttl_seconds
+        )
         return tmdb_id
 
     def _resolve_target_season(
@@ -1156,20 +1261,57 @@ class WeebarrService:
         target_label = cast(str | None, installment.get("label"))
 
         catalog_seasons = [
-            _coerce_int(item.get("seasonNumber"))
+            number
             for item in details.get("seasons", [])
-            if _coerce_int(item.get("seasonNumber")) not in (None, 0)
+            if (number := _coerce_int(item.get("seasonNumber")))
         ]
-        catalog_seasons = [value for value in catalog_seasons if value is not None]
 
-        if target_season and target_season in catalog_seasons:
+        explicit = installment.get("explicit", True)
+        if not catalog_seasons:
+            if target_season and explicit:
+                return target_season, target_label or f"Season {target_season}"
+            return None, target_label
+        if explicit and target_season in catalog_seasons:
             return target_season, target_label or f"Season {target_season}"
+        dated_season = self._season_by_premiere(anime, details)
+        if dated_season is not None:
+            return dated_season, target_label or f"Season {dated_season}"
         if len(catalog_seasons) == 1:
             only_season = catalog_seasons[0]
             return only_season, target_label or f"Season {only_season}"
-        if target_season:
+        if target_season in catalog_seasons:
             return target_season, target_label or f"Season {target_season}"
-        return None, None
+        if not target_season and not target_label:
+            # A first installment starts in the same year as the series itself.
+            series_year = _coerce_int(details.get("year")) or _coerce_int(
+                str(details.get("firstAirDate") or "")[:4]
+            )
+            if series_year and series_year == _coerce_int(anime.get("startYear")):
+                first_season = min(catalog_seasons)
+                return first_season, f"Season {first_season}"
+        return None, target_label
+
+    @staticmethod
+    def _season_by_premiere(
+        anime: dict[str, Any], details: dict[str, Any]
+    ) -> int | None:
+        """Find the catalog season that premiered with this anime."""
+
+        try:
+            started = date.fromisoformat(str(anime.get("startDate") or ""))
+        except ValueError:
+            return None
+        distances: list[tuple[int, int]] = []
+        for season in details.get("seasons") or []:
+            number = _coerce_int(season.get("seasonNumber"))
+            try:
+                premiered = date.fromisoformat(str(season.get("airDate") or "")[:10])
+            except ValueError:
+                continue
+            distance = abs((premiered - started).days)
+            if number and distance <= SEASON_PREMIERE_WINDOW_DAYS:
+                distances.append((distance, number))
+        return min(distances)[1] if distances else None
 
     @staticmethod
     def _anime_titles(anime: dict[str, Any]) -> list[str]:
@@ -1264,7 +1406,7 @@ class WeebarrService:
 
         requests = cast(list[dict[str, Any]], media_info.get("requests") or [])
         open_requests = [
-            req for req in requests if _coerce_int(req.get("status")) not in (5, 7)
+            req for req in requests if _coerce_int(req.get("status")) not in (3, 5, 7)
         ]
 
         if details:
@@ -1285,6 +1427,12 @@ class WeebarrService:
                     if season_number:
                         requested_seasons.add(season_number)
 
+        # A pending or processing season is already on its way without a request.
+        requested_seasons |= {
+            season_number
+            for season_number, season_status in season_statuses.items()
+            if season_status in (2, 3)
+        }
         available_seasons = {
             season_number
             for season_number, season_status in season_statuses.items()
@@ -1316,8 +1464,8 @@ class WeebarrService:
                 for season_number in required_seasons
                 if season_number != target_season
             )
-            any_required_request = any(
-                season_number in requested_seasons for season_number in required_seasons
+            target_requested = target_season in requested_seasons or (
+                status_code in (2, 3) and not season_statuses and not requested_seasons
             )
             target_has_explicit_coverage = target_season in explicit_coverage
             implicit_later_season = (
@@ -1330,7 +1478,9 @@ class WeebarrService:
                 state, label, requestable = "available", "Available", False
             elif implicit_later_season and self.settings.strict_monitoring:
                 state, label, requestable = "season_missing", "Season Missing", True
-            elif any_required_request and not any_previous_available:
+            elif target_requested and (
+                not any_previous_available or target_season not in tracked_seasons
+            ):
                 state, label, requestable = "requested", "Requested", False
             elif (
                 target_season > 1
@@ -1350,6 +1500,20 @@ class WeebarrService:
             state, label, requestable = "partial", "Partially Available", False
         else:
             state, label, requestable = "missing", "Missing", True
+
+        if state in {"missing", "season_missing"} and any(
+            _coerce_int(request.get("status")) == 3
+            and (
+                target_season is None
+                or target_season
+                in {
+                    _coerce_int(season.get("seasonNumber"))
+                    for season in request.get("seasons") or []
+                }
+            )
+            for request in requests
+        ):
+            state, label = "declined", "Declined"
 
         return {
             "backend": "seerr",
@@ -1375,6 +1539,7 @@ class WeebarrService:
             "targetSeason": target_season,
             "targetSeasonLabel": target_label,
             "catalogSeasons": sorted(catalog_seasons),
+            "seasonUnresolved": target_season is None and len(catalog_seasons) > 1,
             "requestSeasons": (
                 [target_season]
                 if target_season is not None
@@ -1399,12 +1564,14 @@ class WeebarrService:
         if mal_id is not None:
             try:
                 tmdb_id = await self._ids_moe_tmdb_id(mal_id)
-            except httpx.HTTPError:
+            except (httpx.HTTPError, AttributeError, ValueError):
                 tmdb_id = None
             if tmdb_id is not None:
                 try:
                     details = await self._seerr_tv_details(tmdb_id)
-                except httpx.HTTPError:
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code != 404:
+                        raise
                     details = None
                 if isinstance(details, dict) and details.get("id"):
                     return self._classify_seerr_state(anime, details, details, 120)
@@ -1448,7 +1615,7 @@ class WeebarrService:
             if best_score >= 95:
                 break
 
-        if not best or best_score < 45:
+        if not best or best_score < MATCH_SCORE_THRESHOLD:
             return {
                 "backend": "seerr",
                 "state": "missing_mapping",
@@ -1714,6 +1881,7 @@ class WeebarrService:
         state = "missing"
         label = "Missing"
         requestable = True
+        target_monitored = False
         if in_library:
             required_seasons = (
                 list(range(1, target_season + 1))
@@ -1734,6 +1902,9 @@ class WeebarrService:
                 if self._sonarr_season_is_available(season):
                     available_seasons.add(season_number)
 
+            target_monitored = matched.get("monitored") is True and set(
+                default_request_seasons
+            ).issubset(monitored_seasons)
             statistics = cast(dict[str, Any], matched.get("statistics") or {})
             overall_episode_files = _coerce_int(statistics.get("episodeFileCount")) or 0
             overall_available = self._sonarr_statistics_are_available(statistics)
@@ -1806,6 +1977,8 @@ class WeebarrService:
             "targetSeason": target_season,
             "targetSeasonLabel": target_label,
             "catalogSeasons": catalog_seasons,
+            "seasonUnresolved": target_season is None and len(catalog_seasons) > 1,
+            "targetMonitored": target_monitored,
             "requestSeasons": default_request_seasons,
             "seasonSelectionEnabled": season_selection_enabled,
             "monitorModeDefault": self.settings.sonarr_default_monitor_mode,
@@ -1855,7 +2028,7 @@ class WeebarrService:
             start_year,
         )
 
-        if lookup_best is not None:
+        if lookup_best is not None and lookup_score >= MATCH_SCORE_THRESHOLD:
             lookup_tvdb_id = _coerce_int(lookup_best.get("tvdbId"))
             if lookup_tvdb_id is not None:
                 existing_by_tvdb = next(
@@ -1876,16 +2049,18 @@ class WeebarrService:
                         lookup_match=lookup_best,
                     )
 
-        if existing_best is not None and existing_score >= 45:
+        # A looser library match must not replace a better one outside the library.
+        if existing_best is not None and existing_score >= max(
+            MATCH_SCORE_THRESHOLD, lookup_score
+        ):
             matched_series = await self._sonarr_series_payload(existing_best)
             return self._classify_sonarr_state(
                 anime,
                 matched_series,
                 existing_score,
                 in_library=True,
-                lookup_match=lookup_best if lookup_score >= 45 else None,
             )
-        if lookup_best is not None and lookup_score >= 45:
+        if lookup_best is not None and lookup_score >= MATCH_SCORE_THRESHOLD:
             return self._classify_sonarr_state(
                 anime,
                 lookup_best,
@@ -2223,6 +2398,51 @@ class WeebarrService:
                 break
         return lookup_best, lookup_score
 
+    async def _sonarr_write(self, method: str, path: str, body: dict[str, Any]) -> None:
+        response = await self._sonarr_request(method, path, json=body)
+        if response.status_code not in (200, 201, 202):
+            raise HTTPException(
+                status_code=response.status_code,
+                detail=response.text,
+            )
+
+    async def _monitor_sonarr_episodes(
+        self, series_id: int, seasons: list[int], monitor_mode: str
+    ) -> None:
+        """Apply an episode monitor mode to the chosen seasons only."""
+
+        episodes = cast(
+            list[dict[str, Any]],
+            await self._sonarr_request_json(
+                "GET", "/api/v3/episode", params={"seriesId": series_id}
+            ),
+        )
+        now = datetime.now(timezone.utc).isoformat()
+        choices: dict[bool, list[int]] = {True: [], False: []}
+        for episode in episodes:
+            episode_id = _coerce_int(episode.get("id"))
+            season_number = _coerce_int(episode.get("seasonNumber"))
+            if episode_id is None or not season_number:
+                continue
+            if seasons and season_number not in seasons:
+                continue
+            unaired = str(episode.get("airDateUtc") or "9999") > now
+            has_file = bool(episode.get("hasFile"))
+            monitored = unaired or (
+                has_file
+                if monitor_mode == "existing"
+                else monitor_mode == "missing" and not has_file
+            )
+            if bool(episode.get("monitored")) != monitored:
+                choices[monitored].append(episode_id)
+        for monitored, episode_ids in choices.items():
+            if episode_ids:
+                await self._sonarr_write(
+                    "PUT",
+                    "/api/v3/episode/monitor",
+                    {"episodeIds": episode_ids, "monitored": monitored},
+                )
+
     async def request_in_sonarr(
         self,
         media_id: int,
@@ -2261,7 +2481,7 @@ class WeebarrService:
                 title,
                 tvdb_id,
             )
-            if lookup_series is None or lookup_score < 45:
+            if lookup_series is None or lookup_score < MATCH_SCORE_THRESHOLD:
                 raise HTTPException(status_code=404, detail="No Sonarr match found.")
 
         season_source = lookup_series or existing_series or {}
@@ -2279,7 +2499,40 @@ class WeebarrService:
             ),
         )
 
+        if catalog_seasons:
+            selected_seasons = [
+                season for season in selected_seasons if season in catalog_seasons
+            ]
+            if not selected_seasons and monitor_mode != "none":
+                raise HTTPException(
+                    status_code=400,
+                    detail="Choose at least one season that Sonarr lists for this series.",
+                )
+        if monitor_mode in {"firstSeason", "latestSeason"} and catalog_seasons:
+            edge = catalog_seasons[0 if monitor_mode == "firstSeason" else -1]
+            if edge in selected_seasons:
+                selected_seasons = [edge]
+            monitor_mode = "all"
+        elif monitor_mode == "none":
+            selected_seasons = []
+            search_on_add = False
+
         if existing_series is None:
+            partial_selection = bool(selected_seasons) and (
+                selected_seasons != catalog_seasons
+            )
+            if (
+                partial_selection
+                and options.get("monitorMode")
+                and monitor_mode in {"future", "existing"}
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Sonarr applies this monitor mode to the whole series. "
+                        "Select every season, or choose All Episodes."
+                    ),
+                )
             payload = dict(lookup_series or {})
             payload["rootFolderPath"] = self.settings.sonarr_root_folder_path
             payload["qualityProfileId"] = self.settings.sonarr_quality_profile_id
@@ -2296,8 +2549,6 @@ class WeebarrService:
                         **dict(season),
                         "monitored": (
                             _coerce_int(season.get("seasonNumber")) in selected_seasons
-                            if selected_seasons
-                            else bool(season.get("monitored"))
                         ),
                     }
                     for season in cast(
@@ -2305,7 +2556,8 @@ class WeebarrService:
                     )
                 ]
             payload["addOptions"] = {
-                "monitor": monitor_mode,
+                # A monitor mode makes Sonarr replace the season choices above.
+                **({} if partial_selection else {"monitor": monitor_mode}),
                 "searchForMissingEpisodes": search_on_add,
                 "searchForCutoffUnmetEpisodes": False,
                 "ignoreEpisodesWithFiles": False,
@@ -2360,71 +2612,44 @@ class WeebarrService:
             raise HTTPException(status_code=400, detail="Sonarr series ID is missing.")
         current_series = await self._sonarr_series_details(series_id)
 
-        if catalog_seasons:
-            seasonpass_payload = {
-                "series": [
-                    {
-                        "id": series_id,
-                        "monitored": True,
-                        "seasons": [
-                            {
-                                **dict(season),
-                                "monitored": (
-                                    _coerce_int(season.get("seasonNumber"))
-                                    in selected_seasons
-                                    if selected_seasons
-                                    else bool(season.get("monitored"))
-                                ),
-                            }
-                            for season in cast(
-                                list[dict[str, Any]],
-                                current_series.get("seasons") or [],
-                            )
-                        ],
-                    }
-                ],
-                "monitoringOptions": {
-                    "monitor": monitor_mode,
-                    "ignoreEpisodesWithFiles": False,
-                    "ignoreEpisodesWithoutFiles": False,
-                },
-            }
-            response = await self._sonarr_request(
-                "POST",
-                "/api/v3/seasonpass",
-                json=seasonpass_payload,
-            )
-            if response.status_code not in (200, 201, 202):
-                raise HTTPException(
-                    status_code=response.status_code,
-                    detail=response.text,
+        update_payload = dict(current_series)
+        update_payload["seasonFolder"] = season_folder
+        if monitor_mode != "none":
+            update_payload["monitored"] = True
+            # Sonarr updates episodes only for seasons whose flag changes.
+            update_payload["seasons"] = [
+                {
+                    **dict(season),
+                    "monitored": (
+                        _coerce_int(season.get("seasonNumber")) in selected_seasons
+                        or bool(season.get("monitored"))
+                    ),
+                }
+                for season in cast(
+                    list[dict[str, Any]], current_series.get("seasons") or []
                 )
+            ]
+        if update_payload != current_series:
+            await self._sonarr_write(
+                "PUT", f"/api/v3/series/{series_id}", update_payload
+            )
 
-        if bool(current_series.get("seasonFolder")) != season_folder:
-            update_payload = dict(current_series)
-            update_payload["seasonFolder"] = season_folder
-            response = await self._sonarr_request(
-                "PUT",
-                f"/api/v3/series/{series_id}",
-                json=update_payload,
+        if monitor_mode in {"future", "missing", "existing"}:
+            await self._monitor_sonarr_episodes(
+                series_id, selected_seasons, monitor_mode
             )
-            if response.status_code not in (200, 201, 202):
-                raise HTTPException(
-                    status_code=response.status_code,
-                    detail=response.text,
-                )
 
         if search_on_add:
-            response = await self._sonarr_request(
-                "POST",
-                "/api/v3/command",
-                json={"name": "SeriesSearch", "seriesId": series_id},
-            )
-            if response.status_code not in (200, 201, 202):
-                raise HTTPException(
-                    status_code=response.status_code,
-                    detail=response.text,
-                )
+            commands: list[dict[str, Any]] = [
+                {
+                    "name": "SeasonSearch",
+                    "seriesId": series_id,
+                    "seasonNumber": season_number,
+                }
+                for season_number in selected_seasons
+            ] or [{"name": "SeriesSearch", "seriesId": series_id}]
+            for command in commands:
+                await self._sonarr_write("POST", "/api/v3/command", command)
 
         self.clear_cache()
         updated_series = await self._sonarr_series_details(series_id)

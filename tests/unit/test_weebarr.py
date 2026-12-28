@@ -658,78 +658,61 @@ def test_weebarr_settings_rejects_zero_day_zero_hour_automation(tmp_path):
 def test_theme_import_from_url_updates_theme_catalog(tmp_path, monkeypatch):
     client = authenticated_client(tmp_path)
 
-    class FakeResponse:
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return {
-                "id": "aurora-spark",
-                "name": "Aurora Spark",
-                "description": "Imported test theme",
-                "tokens": {
-                    "dark": {
-                        "bg": "#0a0c12",
-                        "bg2": "#111520",
-                        "pageTail": "#05070b",
-                        "pageGlowA": "#28c7ff21",
-                        "pageGlowB": "#8b5cf61f",
-                        "pageGlowC": "#ff3c7d14",
-                        "panel": "#121925e0",
-                        "panel2": "#171f2cb8",
-                        "panel3": "#0d121ae8",
-                        "mediaScrim": "#05091194",
-                        "line": "#7a97b333",
-                        "lineStrong": "#7ebfe161",
-                        "text": "#f5f7fb",
-                        "muted": "#99a8bb",
-                        "subtle": "#6f7e90",
-                        "cyan": "#28c7ff",
-                        "pink": "#ff3c7d",
-                        "purple": "#8b5cf6",
-                        "green": "#55e18d",
-                        "warning": "#ffd166",
-                    },
-                    "light": {
-                        "bg": "#edf6ff",
-                        "bg2": "#f8fbff",
-                        "pageTail": "#e9f4ff",
-                        "pageGlowA": "#28c7ff33",
-                        "pageGlowB": "#8b5cf629",
-                        "pageGlowC": "#ff3c7d14",
-                        "panel": "#ffffffd1",
-                        "panel2": "#ffffffb3",
-                        "panel3": "#ffffffe8",
-                        "mediaScrim": "#edf6ffbd",
-                        "line": "#425d7c33",
-                        "lineStrong": "#28a1da6b",
-                        "text": "#121c2b",
-                        "muted": "#5d6e82",
-                        "subtle": "#778699",
-                        "cyan": "#28c7ff",
-                        "pink": "#ff3c7d",
-                        "purple": "#8b5cf6",
-                        "green": "#55e18d",
-                        "warning": "#ffd166",
-                    },
+    async def fake_download(url):
+        assert url == "https://example.test/aurora-spark.json"
+        return {
+            "id": "aurora-spark",
+            "name": "Aurora Spark",
+            "description": "Imported test theme",
+            "tokens": {
+                "dark": {
+                    "bg": "#0a0c12",
+                    "bg2": "#111520",
+                    "pageTail": "#05070b",
+                    "pageGlowA": "#28c7ff21",
+                    "pageGlowB": "#8b5cf61f",
+                    "pageGlowC": "#ff3c7d14",
+                    "panel": "#121925e0",
+                    "panel2": "#171f2cb8",
+                    "panel3": "#0d121ae8",
+                    "mediaScrim": "#05091194",
+                    "line": "#7a97b333",
+                    "lineStrong": "#7ebfe161",
+                    "text": "#f5f7fb",
+                    "muted": "#99a8bb",
+                    "subtle": "#6f7e90",
+                    "cyan": "#28c7ff",
+                    "pink": "#ff3c7d",
+                    "purple": "#8b5cf6",
+                    "green": "#55e18d",
+                    "warning": "#ffd166",
                 },
-            }
+                "light": {
+                    "bg": "#edf6ff",
+                    "bg2": "#f8fbff",
+                    "pageTail": "#e9f4ff",
+                    "pageGlowA": "#28c7ff33",
+                    "pageGlowB": "#8b5cf629",
+                    "pageGlowC": "#ff3c7d14",
+                    "panel": "#ffffffd1",
+                    "panel2": "#ffffffb3",
+                    "panel3": "#ffffffe8",
+                    "mediaScrim": "#edf6ffbd",
+                    "line": "#425d7c33",
+                    "lineStrong": "#28a1da6b",
+                    "text": "#121c2b",
+                    "muted": "#5d6e82",
+                    "subtle": "#778699",
+                    "cyan": "#28c7ff",
+                    "pink": "#ff3c7d",
+                    "purple": "#8b5cf6",
+                    "green": "#55e18d",
+                    "warning": "#ffd166",
+                },
+            },
+        }
 
-    class FakeAsyncClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return False
-
-        async def get(self, url):
-            assert url == "https://example.test/aurora-spark.json"
-            return FakeResponse()
-
-    monkeypatch.setattr(main_module.httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(main_module, "download_theme", fake_download)
 
     response = client.post(
         "/api/themes/import/url",
@@ -2015,7 +1998,6 @@ def test_plex_setup_claims_single_admin_account(tmp_path, monkeypatch):
     assert payload["plexAllowedUsers"] == [
         "adminuser",
         "admin@example.invalid",
-        "Admin User",
     ]
 
     new_client = TestClient(

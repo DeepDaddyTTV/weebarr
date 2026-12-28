@@ -119,6 +119,9 @@ async function readError(response) {
   const text = await response.text();
   try {
     const payload = JSON.parse(text);
+    if (Array.isArray(payload.detail)) {
+      return payload.detail.map((entry) => entry.msg || String(entry)).join(" ");
+    }
     return payload.detail || text;
   } catch {
     return text;
@@ -136,11 +139,16 @@ function formatNumber(value) {
 
 function formatDate(value) {
   if (!value) return "Unknown";
+  // A date without a time is a calendar day, not midnight UTC.
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const date = day
+    ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]))
+    : new Date(value);
   return new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
-  }).format(new Date(value));
+  }).format(date);
 }
 
 function formatAiring(nextAiring) {
@@ -341,17 +349,15 @@ function totalEpisodesTooltip(item) {
 }
 
 function displayPosterUrl(item) {
-  return item?.cover || item?.anilistCover || "";
+  return safeUrlAttribute(item?.cover || item?.anilistCover);
 }
 
 function displayBannerUrl(item) {
-  return (
-    item?.banner ||
-    item?.anilistBanner ||
-    item?.cover ||
-    item?.anilistCover ||
-    ""
+  const url = safeExternalUrl(
+    item?.banner || item?.anilistBanner || item?.cover || item?.anilistCover,
   );
+  // The address sits inside a quoted CSS url() value.
+  return escapeHtml(url.replace(/['()\\]/g, (character) => `%${character.charCodeAt(0).toString(16)}`));
 }
 
 function statsRowTemplate(item, extraClass = "") {
@@ -658,6 +664,10 @@ function safeExternalUrl(value) {
   }
 }
 
+function safeUrlAttribute(value) {
+  return escapeHtml(safeExternalUrl(value));
+}
+
 function backendLinkTemplate(item) {
   const request = requestState(item);
   const href = safeExternalUrl(request.externalUrl);
@@ -670,7 +680,7 @@ function matchActionTemplate(item, details = false) {
   const request = requestState(item);
   if (request.state === "disabled" || !request.state) return "";
   if (!details && request.state !== "missing_mapping") return "";
-  const label = request.state === "missing_mapping" ? "Find match" : "Change match";
+  const label = ["missing_mapping", "unsupported"].includes(request.state) ? "Find match" : "Change match";
   return `<button class="anilist-btn match-btn" type="button" data-match="${item.id}" title="Search ${activeRequestBackendName()} for a matching series">${label}</button>`;
 }
 
@@ -684,7 +694,7 @@ function actionButtonTemplate(item, inline = false) {
 }
 
 function externalLinkTemplate(item, label = "View on AniList", className = "anilist-btn external-link") {
-  return `<a class="${className}" href="${item.siteUrl}" target="_blank" rel="noreferrer" title="Open this anime on AniList">${label}</a>`;
+  return `<a class="${className}" href="${safeUrlAttribute(item.siteUrl)}" target="_blank" rel="noreferrer" title="Open this anime on AniList">${label}</a>`;
 }
 
 function trailerTemplate(item, compact = false) {
@@ -700,13 +710,13 @@ function trailerTemplate(item, compact = false) {
         </div>
         ${
           trailer.watchUrl
-            ? `<a class="anilist-btn external-link trailer-link" href="${trailer.watchUrl}" target="_blank" rel="noreferrer" title="Open the trailer on ${escapeHtml(trailer.siteLabel || "the source site")}">Watch trailer</a>`
+            ? `<a class="anilist-btn external-link trailer-link" href="${safeUrlAttribute(trailer.watchUrl)}" target="_blank" rel="noreferrer" title="Open the trailer on ${escapeHtml(trailer.siteLabel || "the source site")}">Watch trailer</a>`
             : ""
         }
       </div>
       <div class="trailer-frame-shell">
         <iframe
-          src="${trailer.embedUrl}"
+          src="${safeUrlAttribute(trailer.embedUrl)}"
           title="${escapeHtml(`${item.title} trailer`)}"
           loading="lazy"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -721,7 +731,7 @@ function trailerTemplate(item, compact = false) {
 function voiceActorTemplate(actor) {
   return `
     <li class="cast-actor">
-      ${actor.image ? `<img src="${actor.image}" alt="${escapeHtml(actor.name)}" loading="lazy" />` : `<span class="cast-avatar-fallback">${escapeHtml((actor.name || "?").slice(0, 1))}</span>`}
+      ${actor.image ? `<img src="${safeUrlAttribute(actor.image)}" alt="${escapeHtml(actor.name)}" loading="lazy" />` : `<span class="cast-avatar-fallback">${escapeHtml((actor.name || "?").slice(0, 1))}</span>`}
       <div class="cast-actor-copy">
         <strong>${escapeHtml(actor.name)}</strong>
         <span class="cast-actor-language">${escapeHtml(actor.language || "Voice Actor")}</span>
@@ -729,7 +739,7 @@ function voiceActorTemplate(actor) {
       </div>
       ${
         actor.siteUrl
-          ? `<a class="cast-link external-link" href="${actor.siteUrl}" target="_blank" rel="noreferrer" title="Open ${escapeHtml(actor.name)} on AniList">AniList</a>`
+          ? `<a class="cast-link external-link" href="${safeUrlAttribute(actor.siteUrl)}" target="_blank" rel="noreferrer" title="Open ${escapeHtml(actor.name)} on AniList">AniList</a>`
           : ""
       }
     </li>
@@ -745,7 +755,7 @@ function characterCardTemplate(character) {
         <div class="cast-character-media">
           ${
             character.image
-              ? `<img src="${character.image}" alt="${escapeHtml(character.name)}" loading="lazy" />`
+              ? `<img src="${safeUrlAttribute(character.image)}" alt="${escapeHtml(character.name)}" loading="lazy" />`
               : `<span class="cast-avatar-fallback">${escapeHtml((character.name || "?").slice(0, 1))}</span>`
           }
         </div>
@@ -759,7 +769,7 @@ function characterCardTemplate(character) {
           </div>
           ${
             character.siteUrl
-              ? `<a class="cast-link cast-character-link external-link" href="${character.siteUrl}" target="_blank" rel="noreferrer" title="Open ${escapeHtml(character.name)} on AniList">Character Page</a>`
+              ? `<a class="cast-link cast-character-link external-link" href="${safeUrlAttribute(character.siteUrl)}" target="_blank" rel="noreferrer" title="Open ${escapeHtml(character.name)} on AniList">Character Page</a>`
               : ""
           }
         </div>
@@ -852,7 +862,7 @@ function charactersTemplate(item, compact = false) {
         </div>
         ${
           item.charactersSiteUrl || item.siteUrl
-            ? `<a class="anilist-btn external-link cast-link-btn" href="${item.charactersSiteUrl || item.siteUrl}" target="_blank" rel="noreferrer" title="Open the full cast page on AniList">Full cast</a>`
+            ? `<a class="anilist-btn external-link cast-link-btn" href="${safeUrlAttribute(item.charactersSiteUrl || item.siteUrl)}" target="_blank" rel="noreferrer" title="Open the full cast page on AniList">Full cast</a>`
             : ""
         }
       </div>
@@ -937,7 +947,7 @@ function requestListTemplate(item) {
             <i aria-hidden="true"></i>
           </span>
         </div>
-        <p class="request-row-summary">${escapeHtml(summary || "No summary available.")}</p>
+        <p class="request-row-summary">${summary}</p>
         <div class="request-row-foot">
           <span><strong>Requested</strong>${requestDate(item)}</span>
           <span><strong>Air Date</strong>${formatDate(item.startDate)}</span>
@@ -1222,7 +1232,7 @@ function setFilterOpen(open) {
 
 let seasonLoadId = 0;
 
-async function loadSeason() {
+async function loadSeason({ refresh = false } = {}) {
   const loadId = ++seasonLoadId;
   state.seasonStatus = "loading";
   els.refresh.setAttribute("aria-busy", "true");
@@ -1230,7 +1240,7 @@ async function loadSeason() {
   els.spotlight.hidden = true;
   els.sections.innerHTML = `<div class="loading" role="status">Loading ${state.season.toLowerCase()} ${state.year} anime from AniList, Jikan, and ${activeRequestBackendName()}...</div>`;
   try {
-    const url = `/api/seasonal?season=${encodeURIComponent(state.season)}&year=${encodeURIComponent(state.year)}&perPage=48`;
+    const url = `/api/seasonal?season=${encodeURIComponent(state.season)}&year=${encodeURIComponent(state.year)}&perPage=48${refresh ? "&refresh=true" : ""}`;
     const response = await fetch(url);
     if (!response.ok) throw new Error(await response.text());
     const data = await response.json();
@@ -1618,7 +1628,7 @@ els.refresh.addEventListener("click", () => {
   state.selectedId = null;
   resetPage();
   updateSeasonControls();
-  loadSeason();
+  loadSeason({ refresh: true });
 });
 
 if (els.scan) {
@@ -1690,8 +1700,17 @@ if (els.requestModalForm) {
       closeRequestModal();
       return;
     }
+    const selectedSeasons = selectedRequestModalSeasons();
+    if (
+      els.requestModalSeasonGroup?.hidden === false &&
+      !selectedSeasons.length &&
+      els.requestModalMonitorMode?.value !== "none"
+    ) {
+      toast("Choose at least one season.");
+      return;
+    }
     void performRequest(item, {
-      selectedSeasons: selectedRequestModalSeasons(),
+      selectedSeasons,
       monitorMode: els.requestModalMonitorMode?.value || "all",
       searchOnAdd: Boolean(els.requestModalSearchOnAdd?.checked),
       seasonFolder: Boolean(els.requestModalSeasonFolder?.checked),

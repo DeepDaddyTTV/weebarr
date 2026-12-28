@@ -204,7 +204,9 @@ Sonarr Direct requestable states:
 - `In Library`
 - `Partially Available`
 
-Automation skips everything else, including `Requested`, `Available`, `Blocklisted`, and unmatched titles. `Partially Available` depends on the backend: Seerr titles are skipped, and Sonarr Direct titles can still be requested.
+Automation skips everything else, including `Requested`, `Declined`, `Available`, `Blocklisted`, movies, and unmatched titles. `Partially Available` depends on the backend: Seerr titles are skipped, and Sonarr Direct titles can still be requested.
+
+It also skips uncertain automatic matches, titles whose season is unclear, and seasons Sonarr already monitors. Save the right series with `Change match` to clear an uncertain match.
 
 That skip behavior is intentional. It helps avoid duplicate requests and noisy re-processing.
 

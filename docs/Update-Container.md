@@ -21,6 +21,14 @@ The safe update flow is the same whether you use Seerr or Sonarr Direct:
 - If you changed public URLs, reverse-proxy rules, or backend hostnames recently, verify those first before assuming the image update caused any problem.
 - Existing installs keep the current request backend selection. A Seerr install stays on Seerr. A Sonarr Direct install stays on Sonarr Direct.
 
+## Updating to 0.4.0
+
+Version 0.4.0 needs 3 checks:
+
+- Sign in once after updating.
+- The container now runs as user and group `1000`. If another user owns your config folder, set `PUID` and `PGID` to match.
+- Behind a reverse proxy or tunnel, set `WEEBARR_TRUSTED_PROXIES` to the proxy's address.
+
 ## Portainer
 
 If you run Weebarr through Portainer:

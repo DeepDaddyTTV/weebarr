@@ -17,7 +17,7 @@ Settings has 5 tabs: **Weebarr**, **Automation**, **Authentication**, **API**, a
 | **Strict Monitoring** | Marks a later season as `Season Missing` in Seerr unless that season is explicitly available or requested. It does not change Sonarr Direct states. | Off |
 
 > [!NOTE]
-> Theme imports accept validated token manifests only. CSS and scripts are not supported.
+> Theme imports accept validated token manifests only. CSS and scripts are not supported. Links must point to a public address. A `theme.json` can be up to 1 MB and a zip up to 5 MB.
 
 With **Strict Monitoring** off, a later season can count as `Partially Available` when Seerr already has the base show.
 
@@ -49,9 +49,15 @@ Automation requests a title only when the active backend marks it as requestable
 | `In Library` | Not used | Requested |
 | `Partially Available` | Skipped | Requested |
 | `Requested` | Skipped | Not used |
+| `Declined` | Skipped | Not used |
 | `Available` | Skipped | Skipped |
 | `Blocklisted` | Skipped | Not used |
 | `No Seerr match` or `No Sonarr match` | Skipped | Skipped |
+| `Movie` or `Status unavailable` | Skipped | Skipped |
+
+Automation also skips uncertain automatic matches, titles whose season is unclear, and seasons Sonarr already monitors. Check those titles yourself, or save the right series with **Change match**.
+
+If a request fails, Weebarr tries the scan again after 1 hour, up to 3 times.
 
 The summary below the form shows the enabled groups, scan interval, last scan, and last processed season.
 
@@ -66,6 +72,8 @@ Weebarr has one admin. You can sign in with a local account, Plex, or both.
 | **Confirm Password** | Must match **Password**. | Not set |
 
 Saving a local account keeps Plex sign-in working. If both are configured, the sign-in page offers both.
+
+Changing the password signs out your other browsers. Plex sign-in belongs to the Plex account that claimed Weebarr.
 
 ## API
 
@@ -130,5 +138,7 @@ Weebarr saves settings, sign-in details, imported themes, request history, and m
 
 > [!TIP]
 > Back up `/config` before you update.
+
+Weebarr also keeps the previous version of its settings in `weebarr.json.bak`. Both files hold keys and sign-in details, so keep them private.
 
 Next: [Troubleshooting](Troubleshooting.md)

@@ -17,6 +17,7 @@ RUN pip install --no-cache-dir -r requirements-prod.txt
 # Copy application code
 COPY src/ /app/src/
 COPY config/default.yaml /app/config/
+COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # Create config directory
 RUN mkdir -p /config
@@ -25,7 +26,9 @@ RUN mkdir -p /config
 ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
     WEEBARR_HOST=0.0.0.0 \
-    WEEBARR_PORT=8888
+    WEEBARR_PORT=8888 \
+    PUID=1000 \
+    PGID=1000
 
 # Volume reserved for future persistent configuration and data
 VOLUME ["/config"]
@@ -37,5 +40,6 @@ EXPOSE 8888
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD curl -f http://localhost:8888/api/health || exit 1
 
-# Run application
+# Hand /config to PUID:PGID, then run without root privileges
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["python", "-m", "src.main"]

@@ -2,11 +2,59 @@
 
 All notable changes to Weebarr will be documented in this file.
 
-## [Unreleased]
+## [0.4.0] - Unreleased
+
+This release fixes security problems. Update as soon as you can, and back up `/config` first.
+
+### Before you update
+
+- You need to sign in once after updating.
+- The Docker container now runs as user and group `1000` instead of root. If another user owns your `/config` folder, set `PUID` and `PGID`.
+- Plex sign-in now belongs to the Plex account that claimed Weebarr. Other accounts need a matching Plex username or email. Display names no longer count.
+- Behind a reverse proxy or tunnel, set `WEEBARR_TRUSTED_PROXIES` so sign-in limits apply to each visitor.
+- Other websites can no longer embed Weebarr in a frame.
+
+### Security
+
+- Finished setups can no longer be claimed again through Plex sign-in.
+- Signing out ends that session everywhere. Changing the password or Plex access ends other sessions.
+- Sign-in no longer redirects to other websites.
+- Repeated wrong API keys are limited and no longer slow the app down.
+- Theme imports by URL only reach public addresses. Theme files are limited to 1 MB and zip files to 5 MB.
+- Weebarr now sends browser security headers and keeps Plex sign-in codes out of its logs.
+- The config file is readable only by the user running Weebarr.
+- Builds use pinned actions, and releases wait for the tests to pass.
+
+### Added
+
+- `PUID`, `PGID`, and `WEEBARR_TRUSTED_PROXIES` settings for Docker.
+- **Declined** and **Status unavailable** statuses, with matching filters.
+- A backup of the previous settings in `weebarr.json.bak`.
 
 ### Changed
 
 - With **Right-side navigation** on, the iPhone Duo home-screen app now places its buttons in the strip iOS reserves for the clock and camera, giving the page back the width the rail used. The buttons stay beside the strip when iOS does not make it available. Safari and other phones are unchanged.
+- **Refresh** now asks Seerr or Sonarr for current statuses instead of using saved ones.
+- Statuses refresh every 15 minutes, separately from the season list.
+- Automation retries a failed scan after 1 hour, up to 3 times. It skips declined requests, uncertain matches, and seasons Sonarr already monitors.
+- Movies show **Movie** instead of being matched to a series. You can still choose a match yourself.
+
+### Fixed
+
+- A settings value that Weebarr rejects is no longer saved, so it cannot stop the next start.
+- A damaged settings file is no longer treated as a new install or overwritten.
+- Requesting a season in Sonarr Direct no longer changes the other seasons you monitor.
+- Sonarr Direct keeps your season choice when it adds a new series, and rejects an empty choice.
+- Titles match on whole words, so short or partial names no longer match the wrong series.
+- Sequels, parts, and cours pick the right season more often. Weebarr leaves the season open when it is not sure.
+- Seerr statuses now reflect the season you are viewing, including declined requests.
+- One failed lookup no longer hides the whole season.
+- Opening several pages at once no longer starts the same scan more than once.
+- Saving the popularity groups no longer resets the scan schedule.
+- Usernames and passwords with accented characters work.
+- Start dates no longer show 1 day early in time zones west of UTC.
+- **Color Picker** keeps transparency when you save a theme.
+- Desktop builds no longer stop an unrelated program that reused Weebarr's old process ID.
 
 ## [0.3.4] - 2026-12-16
 

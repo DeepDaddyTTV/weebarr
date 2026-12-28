@@ -32,9 +32,9 @@ When writing scripts, expect normal HTTP status codes:
 - `404`: anime or backend catalog entry not found
 - `409`: already requested or conflict
 - `422`: input validation failed
-- `429`: too many setup or sign-in attempts
+- `429`: too many setup, sign-in, or failed API key attempts
 - `502`: upstream service failed
-- `503`: the active request backend is not configured or unavailable
+- `503`: the active request backend is not configured or unavailable, or the settings file is damaged
 
 ## UI Routes
 
@@ -178,6 +178,7 @@ Supported query parameters:
 - `season`
 - `year`
 - `perPage`
+- `refresh`: `true` asks the backend for current statuses
 
 Example shape:
 
@@ -251,6 +252,8 @@ Payload may include:
 
 - `season`
 - `year`
+
+Send both, or neither to scan the current season.
 
 A manual scan always ignores the saved cadence. It can create real requests in the active backend.
 

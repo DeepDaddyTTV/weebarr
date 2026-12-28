@@ -166,7 +166,7 @@ Rules:
 - automation requests a title only when the active backend marks it as requestable
 - in Seerr, that means `Missing` and `Season Missing`
 - in Sonarr Direct, that means `Missing`, `In Library`, and `Partially Available`
-- everything else is skipped, including `Requested`, `Available`, `Blocklisted`, unmatched titles, and, in Seerr, `Partially Available`
+- everything else is skipped, including `Requested`, `Declined`, `Available`, `Blocklisted`, movies, unmatched titles, uncertain matches, seasons Sonarr already monitors, and, in Seerr, `Partially Available`
 - scans can run:
   - manually
   - on a saved cadence

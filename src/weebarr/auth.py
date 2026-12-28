@@ -60,6 +60,27 @@ def build_session_user_payload(user: AuthUser) -> dict[str, Any]:
     return asdict(user)
 
 
+def _same(left: str, right: str) -> bool:
+    """Compare text in constant time, including non-ASCII characters."""
+
+    return hmac.compare_digest(left.encode("utf-8"), right.encode("utf-8"))
+
+
+def credential_fingerprint(settings: Settings, mode: str, secret: str) -> str:
+    """Tie a session to the credentials that were current when it began."""
+
+    if mode == "plex":
+        parts = ["plex", *sorted(settings.plex_allowed_users or [])]
+    else:
+        parts = [
+            "local",
+            settings.auth_username,
+            settings.auth_password_hash or settings.auth_password,
+        ]
+    message = "\0".join(parts).encode("utf-8")
+    return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()[:32]
+
+
 def verify_local_credentials(
     settings: Settings,
     *,
@@ -74,11 +95,11 @@ def verify_local_credentials(
     if settings.auth_password_hash:
         password_valid = verify_secret(password, settings.auth_password_hash)
     elif settings.auth_password:
-        password_valid = hmac.compare_digest(password, settings.auth_password)
+        password_valid = _same(password, settings.auth_password)
     return bool(
         expected_username
         and password_valid
-        and hmac.compare_digest(provided_username, expected_username)
+        and _same(provided_username, expected_username)
     )
 
 
@@ -131,6 +152,18 @@ def generate_api_key() -> str:
     return API_KEY_PREFIX + secrets.token_urlsafe(30)
 
 
+def hash_api_key(key: str) -> str:
+    """Hash a generated key; its randomness makes a slow hash unnecessary."""
+
+    return f"sha256${hashlib.sha256(key.encode('utf-8')).hexdigest()}"
+
+
+def api_key_uses_slow_hash(settings: Settings) -> bool:
+    return bool(settings.app_api_key_hash) and not settings.app_api_key_hash.startswith(
+        "sha256$"
+    )
+
+
 def generate_session_secret() -> str:
     """Generate a session signing secret for SessionMiddleware."""
 
@@ -143,10 +176,12 @@ def verify_api_key(settings: Settings, candidate: str) -> bool:
     token = candidate.strip()
     if not token:
         return False
+    if settings.app_api_key_hash.startswith("sha256$"):
+        return _same(hash_api_key(token), settings.app_api_key_hash)
     if settings.app_api_key_hash:
         return verify_secret(token, settings.app_api_key_hash)
     if settings.app_api_key:
-        return hmac.compare_digest(token, settings.app_api_key)
+        return _same(token, settings.app_api_key)
     return False
 
 
@@ -159,7 +194,7 @@ def verify_bootstrap_token(settings: Settings, candidate: str) -> bool:
     if settings.bootstrap_token_hash:
         return verify_secret(token, settings.bootstrap_token_hash)
     if settings.bootstrap_token:
-        return hmac.compare_digest(token, settings.bootstrap_token)
+        return _same(token, settings.bootstrap_token)
     return False
 
 
@@ -252,21 +287,29 @@ async def fetch_plex_user(settings: Settings, *, token: str) -> dict[str, Any]:
         return cast(dict[str, Any], response.json())
 
 
+def plex_account_id(user: dict[str, Any]) -> str:
+    """Return the permanent Plex account identifier."""
+
+    return str(user.get("id") or user.get("uuid") or "").strip()
+
+
 def plex_user_allowed(settings: Settings, user: dict[str, Any]) -> bool:
     """Check whether a Plex account is permitted to access Weebarr."""
 
-    allowed = {entry.casefold() for entry in (settings.plex_allowed_users or [])}
-    if not allowed:
-        return True
+    if settings.plex_account_id:
+        return _same(plex_account_id(user), settings.plex_account_id)
 
-    candidates = {
-        str(user.get("username") or "").casefold(),
-        str(user.get("email") or "").casefold(),
-        str(user.get("title") or "").casefold(),
-        str(user.get("friendlyName") or "").casefold(),
-    }
-    candidates.discard("")
-    return bool(candidates & allowed)
+    allowed = [entry.casefold() for entry in (settings.plex_allowed_users or [])]
+    username = str(user.get("username") or "").strip().casefold()
+    email = str(user.get("email") or "").strip().casefold()
+    if not allowed:
+        return False
+    if email and "@" in email and email in allowed:
+        return True
+    # Older claims also stored display names after the username. Anyone could
+    # register one of those as a username, so only the first entry counts.
+    usernames = allowed[:1] if settings.plex_claimed else allowed
+    return bool(username and username in usernames)
 
 
 def plex_auth_user(user: dict[str, Any]) -> AuthUser:

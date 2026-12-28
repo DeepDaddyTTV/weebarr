@@ -73,6 +73,15 @@ Start it with:
 docker compose up -d
 ```
 
+### Container user
+
+Weebarr runs as user and group `1000`, and makes that user the owner of `/config` when it starts. To use another user, add its IDs to `environment`:
+
+```yaml
+      PUID: 1001
+      PGID: 1001
+```
+
 ## Portainer Stack
 
 Weebarr can be deployed as a normal Portainer stack.
@@ -109,6 +118,8 @@ Recommended setup:
 - point the proxy to Weebarr's internal port
 - set `WEEBARR_PUBLIC_URL` to the public URL users will actually visit
 - keep rate limiting or extra access protection enabled if possible
+
+Set `WEEBARR_TRUSTED_PROXIES` to the address of your proxy, as an IP or a range such as `172.18.0.0/16`. Without it, everyone behind the proxy shares one sign-in limit. List only proxies you control.
 
 Example public URL:
 

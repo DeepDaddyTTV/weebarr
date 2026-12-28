@@ -287,7 +287,7 @@
                 <div class="settings-subpanel">
                   <div class="settings-subheading">
                     <h3>Auto-Request Buckets</h3>
-                    <p>Enable the seasonal groups Weebarr should auto-request when a scan runs. Only <code>Missing</code> and <code>Season Missing</code> titles are requestable.</p>
+                    <p>Enable the seasonal groups Weebarr should auto-request when a scan runs. With Seerr, scans request <code>Missing</code> and <code>Season Missing</code> titles. With Sonarr Direct, scans also request library titles whose season is not monitored yet. Movies and uncertain matches are left for you.</p>
                   </div>
                   <div class="automation-bucket-grid">
                     <label class="automation-bucket-card">
@@ -502,7 +502,7 @@
                   <p>The automation API key is intentionally scoped down so it is safer to use outside the browser session.</p>
                 </div>
                 <div class="settings-note">
-                  <p>Allowed: health checks, public config reads, seasonal reads, character reads, and request creation.</p>
+                  <p>Allowed: health checks, seasonal reads, character reads, and request creation.</p>
                   <p>Not allowed: first-run setup, local account changes, Weebarr settings writes, theme imports, or request-backend changes.</p>
                 </div>
               </div>
@@ -911,7 +911,7 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script>
+    <script nonce="{{ request.state.csp_nonce }}">
       window.WEEBARR_WEEBARR = {{ weebarr | tojson }};
       window.WEEBARR_CONNECTION = {{ connection | tojson }};
       window.WEEBARR_REQUEST_SETTINGS = {{ request_settings | tojson }};

@@ -147,6 +147,7 @@ Recommended basics:
 
 - Use HTTPS.
 - Set `WEEBARR_PUBLIC_URL` to the real public URL.
+- Set `WEEBARR_TRUSTED_PROXIES` to your proxy's address so sign-in limits apply to each visitor.
 - Keep `/config` mounted so settings survive updates.
 - Do not expose the raw container port directly to the internet if you can avoid it.
 - Use rate limiting and any extra auth protections provided by your proxy or tunnel.

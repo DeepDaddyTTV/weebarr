@@ -2,19 +2,34 @@
 
 from __future__ import annotations
 
+import contextlib
+import errno
 import hashlib
 import json
+import logging
 import os
 import re
 import sys
+import tempfile
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import RLock
+from time import time
 from typing import Any, cast
 from urllib.parse import urlsplit, urlunsplit
 
 from src.weebarr.runtime import desktop_config_path, desktop_mode_enabled
+
+logger = logging.getLogger("weebarr.settings")
+
+
+class ConfigFileError(RuntimeError):
+    """The saved config exists but cannot be used safely."""
+
+
+class AlreadyClaimedError(RuntimeError):
+    """First-run access was configured before this claim finished."""
 
 
 def _default_config_path() -> str:
@@ -247,6 +262,40 @@ def _normalize_optional_str(value: str | None) -> str | None:
     return stripped or None
 
 
+def _seerr_env_key(value: str) -> str:
+    """Treat the placeholder from older sample files as not configured."""
+
+    return "" if value.strip() == "change-me" else value
+
+
+def normalize_backend_url(value: str | None) -> str | None:
+    """Return a usable backend base URL, or raise when it cannot be opened."""
+
+    normalized = _normalize_optional_str(value)
+    if normalized is None:
+        return None
+    message = "Backend URL must be a full http or https address."
+    try:
+        parsed = urlsplit(normalized)
+        parsed.port
+    except ValueError as exc:
+        raise ValueError(message) from exc
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError(message)
+    return normalized.rstrip("/")
+
+
+def normalize_imported_theme(value: Any) -> dict[str, Any]:
+    """Validate a theme manifest supplied through an import."""
+
+    if not isinstance(value, dict):
+        raise ValueError("Theme manifest must be a JSON object.")
+    theme = _normalize_theme_manifest(value)
+    if theme is None or theme["id"] in {*DEFAULT_THEME_LIBRARY, "color-picker"}:
+        raise ValueError("Theme id is reserved for a built-in theme.")
+    return theme
+
+
 def _normalize_public_url(value: str | None) -> str | None:
     normalized = _normalize_optional_str(value)
     if normalized is None:
@@ -423,7 +472,11 @@ def _normalize_theme_imports(value: Any) -> dict[str, dict[str, Any]]:
         return {}
     normalized: dict[str, dict[str, Any]] = {}
     for _, raw_theme in value.items():
-        theme = _normalize_theme_manifest(raw_theme, built_in=False, editable=False)
+        try:
+            theme = _normalize_theme_manifest(raw_theme, built_in=False, editable=False)
+        except ValueError:
+            logger.warning("Ignoring an invalid saved theme")
+            continue
         if theme is None:
             continue
         normalized[theme["id"]] = theme
@@ -583,6 +636,9 @@ class Settings:
     plex_product_version: str = "0.0.0"
     plex_platform: str = "Web"
     plex_allowed_users: list[str] | None = None
+    plex_claimed: bool = False
+    plex_account_id: str = ""
+    trusted_proxies: list[str] | None = None
     login_rate_limit_attempts: int = 5
     login_rate_limit_window_seconds: int = 300
     setup_rate_limit_attempts: int = 5
@@ -722,7 +778,7 @@ class Settings:
                 default=False,
             ),
             seerr_base_url=os.getenv("SEERR_BASE_URL", "").rstrip("/"),
-            seerr_api_key=os.getenv("SEERR_API_KEY", ""),
+            seerr_api_key=_seerr_env_key(os.getenv("SEERR_API_KEY", "")),
             seerr_sonarr_server_id=_optional_int(os.getenv("SEERR_SONARR_SERVER_ID")),
             seerr_profile_id=_optional_int(os.getenv("SEERR_PROFILE_ID")),
             seerr_force_quality_profile=_normalize_bool(
@@ -807,6 +863,8 @@ class Settings:
                 os.getenv("WEEBARR_PLEX_ALLOWED_USERS")
             )
             or None,
+            trusted_proxies=_optional_csv_str(os.getenv("WEEBARR_TRUSTED_PROXIES"))
+            or None,
             login_rate_limit_attempts=int(
                 os.getenv("WEEBARR_LOGIN_RATE_LIMIT_ATTEMPTS", "5")
             ),
@@ -837,6 +895,7 @@ class SettingsStore:
         self._config_path = Path(base_settings.config_path)
         self._lock = RLock()
         self._current = self._base
+        self._revoked: dict[str, int] = {}
         self.reload()
 
     def get(self) -> Settings:
@@ -845,60 +904,90 @@ class SettingsStore:
 
     def reload(self) -> Settings:
         with self._lock:
-            self._current = self._build_settings(self._load_payload())
+            payload = self._load_payload()
+            if payload:
+                with contextlib.suppress(OSError):
+                    os.chmod(self._config_path, 0o600)
+            revoked = payload.get("revoked_sessions")
+            self._revoked = {
+                str(key): expires
+                for key, expires in (
+                    revoked.items() if isinstance(revoked, dict) else ()
+                )
+                if isinstance(expires, int)
+            }
+            try:
+                self._current = self._build_settings(payload)
+            except (TypeError, ValueError):
+                cleaned = self._drop_invalid_settings(payload)
+                self._current = self._build_settings(cleaned)
+                with contextlib.suppress(OSError):
+                    self._write_payload(cleaned)
             return self._current
+
+    def save_sections(self, sections: dict[str, dict[str, Any]]) -> Settings:
+        """Validate and persist overrides for one or more sections together."""
+
+        with self._lock:
+            payload = self._load_payload()
+            for name, overrides in sections.items():
+                section = payload.get(name)
+                if not isinstance(section, dict):
+                    section = payload[name] = {}
+                for key, value in overrides.items():
+                    if value is None:
+                        section.pop(key, None)
+                    else:
+                        section[key] = value
+            return self._commit(payload)
+
+    def _commit(self, payload: dict[str, Any]) -> Settings:
+        """Write only a payload that can be loaded again."""
+
+        try:
+            updated = self._build_settings(payload)
+        except TypeError as exc:
+            raise ValueError("a setting has an unsupported value") from exc
+        self._write_payload(payload)
+        self._current = updated
+        return updated
 
     def save_seerr(self, overrides: dict[str, Any]) -> Settings:
-        with self._lock:
-            payload = self._load_payload()
-            seerr = payload.setdefault("seerr", {})
-            for key, value in overrides.items():
-                if value is None:
-                    seerr.pop(key, None)
-                else:
-                    seerr[key] = value
-            self._write_payload(payload)
-            self._current = self._build_settings(payload)
-            return self._current
+        return self.save_sections({"seerr": overrides})
 
     def save_weebarr(self, overrides: dict[str, Any]) -> Settings:
-        with self._lock:
-            payload = self._load_payload()
-            weebarr = payload.setdefault("weebarr", {})
-            for key, value in overrides.items():
-                if value is None:
-                    weebarr.pop(key, None)
-                else:
-                    weebarr[key] = value
-            self._write_payload(payload)
-            self._current = self._build_settings(payload)
-            return self._current
+        return self.save_sections({"weebarr": overrides})
 
     def save_requests(self, overrides: dict[str, Any]) -> Settings:
-        with self._lock:
-            payload = self._load_payload()
-            request_settings = payload.setdefault("request_settings", {})
-            for key, value in overrides.items():
-                if value is None:
-                    request_settings.pop(key, None)
-                else:
-                    request_settings[key] = value
-            self._write_payload(payload)
-            self._current = self._build_settings(payload)
-            return self._current
+        return self.save_sections({"request_settings": overrides})
 
     def save_auth(self, overrides: dict[str, Any]) -> Settings:
+        return self.save_sections({"auth": overrides})
+
+    def claim(self, overrides: dict[str, Any]) -> Settings:
+        """Save first-run access only while the instance is still unclaimed."""
+
         with self._lock:
+            if not self._current.setup_required:
+                raise AlreadyClaimedError("Weebarr access is already configured.")
+            return self.save_auth(overrides)
+
+    def revoke_session(self, session_id: str, max_age_seconds: int) -> None:
+        """End one signed session, including copies of its cookie."""
+
+        with self._lock:
+            now = int(time())
+            self._revoked = {
+                key: expires for key, expires in self._revoked.items() if expires > now
+            }
+            self._revoked[session_id] = now + max_age_seconds
             payload = self._load_payload()
-            auth = payload.setdefault("auth", {})
-            for key, value in overrides.items():
-                if value is None:
-                    auth.pop(key, None)
-                else:
-                    auth[key] = value
+            payload["revoked_sessions"] = self._revoked
             self._write_payload(payload)
-            self._current = self._build_settings(payload)
-            return self._current
+
+    def session_revoked(self, session_id: str) -> bool:
+        with self._lock:
+            return self._revoked.get(session_id, 0) > time()
 
     def save_manual_match(
         self,
@@ -927,9 +1016,7 @@ class SettingsStore:
             else:
                 entries[str(anime_id)] = media_id
             payload["manual_matches"] = matches
-            self._write_payload(payload)
-            self._current = self._build_settings(payload)
-            return self._current
+            return self._commit(payload)
 
     def request_history(
         self,
@@ -1076,21 +1163,86 @@ class SettingsStore:
             "apiKeyPreview": current.api_key_preview,
         }
 
+    @property
+    def _backup_path(self) -> Path:
+        return self._config_path.with_name(f"{self._config_path.name}.bak")
+
     def _load_payload(self) -> dict[str, Any]:
-        if not self._config_path.exists():
+        try:
+            raw = self._config_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as exc:
+            raise self._config_error("could not be read") from exc
+        if not raw.strip() and not self._backup_path.exists():
+            # An empty placeholder is a common way to prepare a file mount.
             return {}
         try:
-            payload = json.loads(self._config_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return payload if isinstance(payload, dict) else {}
+            payload = json.loads(raw)
+        except ValueError as exc:
+            raise self._config_error("is damaged") from exc
+        if not isinstance(payload, dict):
+            raise self._config_error("is damaged")
+        return payload
+
+    def _config_error(self, problem: str) -> ConfigFileError:
+        return ConfigFileError(
+            f"The Weebarr config file {self._config_path} {problem}. Weebarr will not "
+            "replace it. Repair the file, or restore the previous copy from "
+            f"{self._backup_path} if it exists."
+        )
 
     def _write_payload(self, payload: dict[str, Any]) -> None:
         self._config_path.parent.mkdir(parents=True, exist_ok=True)
-        self._config_path.write_text(
-            json.dumps(payload, indent=2, sort_keys=True),
-            encoding="utf-8",
+        content = json.dumps(payload, indent=2, sort_keys=True)
+        if self._config_path.exists() and self._config_path.stat().st_size:
+            with contextlib.suppress(OSError):
+                self._replace_file(
+                    self._backup_path, self._config_path.read_text(encoding="utf-8")
+                )
+        self._replace_file(self._config_path, content)
+
+    @staticmethod
+    def _replace_file(path: Path, content: str) -> None:
+        """Swap in a complete owner-only file so a crash cannot truncate it."""
+
+        descriptor, temporary = tempfile.mkstemp(
+            dir=path.parent, prefix=f".{path.name}."
         )
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                os.replace(temporary, path)
+            except OSError as exc:
+                # A file mounted on its own cannot be swapped, only rewritten.
+                if exc.errno not in (errno.EBUSY, errno.EXDEV):
+                    raise
+                path.write_text(content, encoding="utf-8")
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(temporary)
+
+    def _drop_invalid_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Ignore stored values that older releases accepted but cannot load."""
+
+        cleaned = dict(payload)
+        for name in ("request_settings", "seerr", "weebarr"):
+            section = payload.get(name)
+            if not isinstance(section, dict):
+                continue
+            kept = {}
+            for key, value in section.items():
+                try:
+                    self._build_settings({name: {key: value}})
+                except (TypeError, ValueError):
+                    logger.warning("Ignoring invalid saved setting %s.%s", name, key)
+                    continue
+                kept[key] = value
+            cleaned[name] = kept
+        return cleaned
 
     def _build_settings(self, payload: dict[str, Any]) -> Settings:
         seerr = (
@@ -1383,6 +1535,8 @@ class SettingsStore:
                 if "public_url" in auth
                 else self._base.public_url
             ),
+            plex_claimed="plex_allowed_users" in auth,
+            plex_account_id=_normalize_optional_str(auth.get("plex_account_id")) or "",
             plex_allowed_users=(
                 _optional_csv_str(auth.get("plex_allowed_users"))
                 if isinstance(auth.get("plex_allowed_users"), str)

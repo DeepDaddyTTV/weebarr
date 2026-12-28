@@ -5,16 +5,20 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import ipaddress
 import json
 import logging
+import secrets
+import socket
+import zlib
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
 from threading import RLock
 from time import time
 from typing import Any, Literal, Optional, Union, cast
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from zipfile import BadZipFile, ZipFile
 
 import httpx
@@ -24,6 +28,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -31,15 +36,19 @@ from src.version import __version__
 from src.weebarr.auth import (
     DEFAULT_REDIRECT_PATH,
     AuthUser,
+    api_key_uses_slow_hash,
     build_plex_auth_url,
     build_session_user_payload,
     create_plex_pin,
+    credential_fingerprint,
     fetch_plex_pin,
     fetch_plex_user,
     generate_api_key,
     generate_session_secret,
+    hash_api_key,
     hash_secret,
     masked_preview,
+    plex_account_id,
     plex_auth_user,
     plex_user_allowed,
     verify_api_key,
@@ -51,11 +60,12 @@ from src.weebarr.services import WeebarrService
 from src.weebarr.settings import (
     AUTOMATION_BUCKET_KEYS,
     DEFAULT_AUTOMATION_BUCKETS,
-    DEFAULT_AUTOMATION_SCAN_INTERVAL_DAYS,
-    DEFAULT_AUTOMATION_SCAN_INTERVAL_HOURS,
-    DEFAULT_THEME_LIBRARY,
+    AlreadyClaimedError,
+    ConfigFileError,
     Settings,
     SettingsStore,
+    normalize_backend_url,
+    normalize_imported_theme,
 )
 from src.weebarr.update_check import DockerHubVersionChecker
 
@@ -64,6 +74,8 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 logger = logging.getLogger("weebarr")
+# Request URLs can carry one-time sign-in codes, so keep them out of the log.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 ROOT = Path(__file__).resolve().parent
 WEB_ROOT = web_root()
@@ -78,6 +90,11 @@ SETUP_PROXY_INDICATOR_HEADERS = (
     "X-Forwarded-Proto",
     "X-Real-IP",
 )
+THEME_MANIFEST_MAX_BYTES = 1024 * 1024
+THEME_ZIP_MAX_BYTES = 5 * 1024 * 1024
+AUTOMATION_RETRY_SECONDS = 3600
+AUTOMATION_MAX_RETRIES = 3
+AUTOMATION_MIN_MATCH_SCORE = 80
 API_KEY_ALLOWED_PATHS = {
     "/api/health",
     "/api/seasonal",
@@ -250,6 +267,63 @@ class LocalAccountPayload(BaseModel):
     confirm_password: str = Field(default="", alias="confirmPassword")
 
 
+def host_is_public(host: str) -> bool:
+    """Return whether every address for a host is on the public internet."""
+
+    try:
+        addresses = {
+            entry[4][0]
+            for entry in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        }
+        return bool(addresses) and all(
+            ipaddress.ip_address(str(address).split("%", 1)[0]).is_global
+            for address in addresses
+        )
+    except (OSError, ValueError):
+        return False
+
+
+async def download_theme(url: str) -> Any:
+    """Fetch a small JSON theme manifest from a public address."""
+
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        host = None
+    if not host or not await run_in_threadpool(host_is_public, host):
+        raise ValueError("Theme URL must point to a public internet address.")
+    body = bytearray()
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        async with client.stream("GET", url) as response:
+            response.raise_for_status()
+            async for chunk in response.aiter_bytes():
+                body.extend(chunk)
+                if len(body) > THEME_MANIFEST_MAX_BYTES:
+                    raise ValueError("Theme manifest is larger than 1 MB.")
+    return json.loads(bytes(body))
+
+
+def read_theme_zip(payload: bytes) -> Any:
+    """Read theme.json from an uploaded archive without expanding large files."""
+
+    with ZipFile(BytesIO(payload)) as archive:
+        member = next(
+            (
+                entry
+                for entry in archive.infolist()
+                if entry.filename.lower().endswith("theme.json")
+            ),
+            None,
+        )
+        if member is None:
+            raise ValueError("Theme zip must include a theme.json manifest.")
+        with archive.open(member) as handle:
+            body = handle.read(THEME_MANIFEST_MAX_BYTES + 1)
+    if len(body) > THEME_MANIFEST_MAX_BYTES:
+        raise ValueError("Theme manifest is larger than 1 MB.")
+    return json.loads(body)
+
+
 class RateLimiter:
     """Minimal in-memory fixed-window limiter for sensitive auth/setup paths."""
 
@@ -264,6 +338,12 @@ class RateLimiter:
 
         now = time()
         with self._lock:
+            if len(self._windows) > 1000:
+                self._windows = {
+                    name: window
+                    for name, window in self._windows.items()
+                    if now - window[0] < self.window_seconds
+                }
             window_started, count = self._windows.get(key, (now, 0))
             if now - window_started >= self.window_seconds:
                 window_started, count = now, 0
@@ -315,6 +395,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         limit=initial_settings.plex_rate_limit_attempts,
         window_seconds=initial_settings.plex_rate_limit_window_seconds,
     )
+    api_key_rate_limiter = RateLimiter(limit=10, window_seconds=300)
+    # Slow hashes only need checking once per key and process.
+    verified_api_key: dict[str, str] = {}
+    trusted_proxies = []
+    for entry in initial_settings.trusted_proxies or []:
+        try:
+            trusted_proxies.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError as exc:
+            raise RuntimeError(
+                "WEEBARR_TRUSTED_PROXIES must list IP addresses or CIDR ranges."
+            ) from exc
 
     @contextlib.asynccontextmanager
     async def automation_lifespan(app: FastAPI):
@@ -344,6 +435,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.automation_lock = asyncio.Lock()
     app.state.automation_task = None
+    app.state.automation_retry_at = 0.0
+    app.state.automation_retries = 0
     app.state.version_checker = version_checker
 
     app.mount(
@@ -352,35 +445,99 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         name="static",
     )
 
+    @app.exception_handler(ConfigFileError)
+    async def config_file_error(_request: Request, exc: ConfigFileError):
+        logger.error("%s", exc)
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
     def current_settings() -> Settings:
         return settings_store.get()
 
     def sanitize_next_path(value: str | None) -> str:
         candidate = (value or "").strip()
-        if not candidate.startswith("/") or candidate.startswith("//"):
+        # Browsers drop control characters and read a backslash as a slash.
+        if (
+            not candidate.startswith("/")
+            or candidate.startswith("//")
+            or "\\" in candidate
+            or any(
+                ord(character) < 32 or ord(character) == 127 for character in candidate
+            )
+        ):
             return DEFAULT_REDIRECT_PATH
         return candidate
 
     def current_auth_user(request: Request) -> AuthUser | None:
-        return AuthUser.from_session(request.session.get("auth_user"))
+        user = AuthUser.from_session(request.session.get("auth_user"))
+        if user is None:
+            return None
+        settings_now = current_settings()
+        enabled = (
+            settings_now.uses_plex_auth
+            if user.mode == "plex"
+            else settings_now.uses_local_auth
+        )
+        session_id = str(request.session.get("session_id") or "")
+        fingerprint = str(request.session.get("credentials") or "")
+        if (
+            enabled
+            and session_id
+            and not settings_store.session_revoked(session_id)
+            and secrets.compare_digest(
+                fingerprint.encode(),
+                credential_fingerprint(
+                    settings_now, user.mode, session_secret
+                ).encode(),
+            )
+        ):
+            return user
+        # Drop the stale identity so the cookie is not renewed with it.
+        clear_auth_session(request)
+        return None
 
     def set_auth_user(request: Request, user: AuthUser) -> None:
         request.session["auth_user"] = build_session_user_payload(user)
+        request.session["session_id"] = secrets.token_urlsafe(16)
+        request.session["credentials"] = credential_fingerprint(
+            current_settings(), user.mode, session_secret
+        )
         request.session.pop("plex_pending", None)
         request.state.auth_user = user
 
     def clear_auth_session(request: Request) -> None:
-        request.session.pop("auth_user", None)
-        request.session.pop("plex_pending", None)
+        for key in ("auth_user", "session_id", "credentials", "plex_pending"):
+            request.session.pop(key, None)
         request.state.auth_user = None
 
-    def api_key_authorized(request: Request) -> bool:
+    async def api_key_authorized(request: Request) -> bool:
         header_key = request.headers.get("X-API-Key", "").strip()
         bearer = request.headers.get("Authorization", "").strip()
         bearer_key = bearer[7:].strip() if bearer.lower().startswith("bearer ") else ""
-        return verify_api_key(current_settings(), header_key) or verify_api_key(
-            current_settings(), bearer_key
-        )
+        candidates = [key for key in (header_key, bearer_key) if key]
+        settings_now = current_settings()
+        if not api_key_uses_slow_hash(settings_now):
+            return any(verify_api_key(settings_now, key) for key in candidates)
+
+        stored_hash = settings_now.app_api_key_hash
+        for key in candidates:
+            digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+            if verified_api_key.get(stored_hash) == digest:
+                return True
+        for key in candidates:
+            enforce_rate_limit(
+                request,
+                api_key_rate_limiter,
+                scope="api-key",
+                detail="Too many invalid API key attempts. Try again shortly.",
+            )
+            if await run_in_threadpool(verify_api_key, settings_now, key):
+                api_key_rate_limiter.reset(rate_limit_key("api-key", request))
+                verified_api_key.clear()
+                verified_api_key[stored_hash] = hashlib.sha256(
+                    key.encode("utf-8")
+                ).hexdigest()
+                return True
+        return False
 
     def bootstrap_token_authorized(request: Request) -> bool:
         if request.session.get("bootstrap_authorized") is True:
@@ -493,15 +650,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         theme_summary = weebarr_summary().get("theme")
         return theme_summary if isinstance(theme_summary, dict) else {}
 
-    def save_imported_theme(manifest: dict[str, Any]) -> Settings:
-        theme_id = str(manifest.get("id") or "").strip().lower()
-        if not theme_id:
-            raise HTTPException(
-                status_code=400, detail="Theme manifest must include an id."
-            )
-        imported = dict(current_settings().theme_imports or {})
-        imported[theme_id] = manifest
+    def save_imported_theme(manifest: Any) -> Settings:
         try:
+            manifest = normalize_imported_theme(manifest)
+            theme_id = manifest["id"]
+            imported = dict(current_settings().theme_imports or {})
+            imported[theme_id] = manifest
             return settings_store.save_weebarr(
                 {
                     "theme_imports": imported,
@@ -522,9 +676,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def automation_due(settings_now: Settings) -> bool:
         if not settings_now.automation_enabled:
             return False
+        if time() < app.state.automation_retry_at:
+            return False
         last_scan = parse_timestamp(settings_now.automation_last_scan_at)
         if last_scan is None:
             return True
+        if last_scan.tzinfo is None:
+            last_scan = last_scan.replace(tzinfo=timezone.utc)
         return datetime.now(timezone.utc) - last_scan >= timedelta(
             days=settings_now.automation_scan_interval_days,
             hours=settings_now.automation_scan_interval_hours,
@@ -609,6 +767,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     continue
                 matched += 1
                 request_state = dict(item.get("request") or item.get("seerr") or {})
+                if request_state.get("state") == "unavailable":
+                    failed += 1
+                    continue
+                score = request_state.get("matchScore")
+                if (
+                    # A declined title needs a person to ask for it again.
+                    request_state.get("state") == "declined"
+                    # The chosen season is already being watched by the backend.
+                    or request_state.get("targetMonitored")
+                    # Without a known season this would request the whole series.
+                    or request_state.get("seasonUnresolved")
+                    or (
+                        not request_state.get("manualMatch")
+                        and isinstance(score, int)
+                        and score < AUTOMATION_MIN_MATCH_SCORE
+                    )
+                ):
+                    skipped += 1
+                    continue
                 if not request_state.get("requestable"):
                     skipped += 1
                     continue
@@ -663,24 +840,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     )
                     failed += 1
 
-            settings_store.save_weebarr(
-                {
-                    "automation_last_scan_at": now_iso,
-                    "automation_last_processed_season": target_season,
-                    "automation_last_processed_year": target_year,
-                }
-            )
-            service.clear_cache()
             message = f"Processed {matched} titles across enabled buckets."
+            if failed and app.state.automation_retries < AUTOMATION_MAX_RETRIES:
+                app.state.automation_retries += 1
+                app.state.automation_retry_at = time() + AUTOMATION_RETRY_SECONDS
+                message += f" {failed} failed. Scheduled scans retry in about an hour."
+            else:
+                app.state.automation_retries = 0
+                app.state.automation_retry_at = 0.0
+                settings_store.save_weebarr(
+                    {
+                        "automation_last_scan_at": now_iso,
+                        "automation_last_processed_season": target_season,
+                        "automation_last_processed_year": target_year,
+                    }
+                )
+            service.clear_cache()
             return build_result()
 
     async def maybe_run_scheduled_automation() -> None:
         settings_now = current_settings()
-        if not settings_now.automation_enabled or not automation_due(settings_now):
+        if (
+            app.state.automation_lock.locked()
+            or not settings_now.automation_enabled
+            or not automation_due(settings_now)
+        ):
             return
         try:
-            await run_automation_scan(force=True)
+            await run_automation_scan()
         except Exception:
+            app.state.automation_retry_at = time() + AUTOMATION_RETRY_SECONDS
             logger.exception("Scheduled automation scan failed")
 
     def annotate_weebarr_requests(
@@ -792,8 +981,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return False
         return request_is_direct_local(request)
 
+    def is_trusted_proxy(value: str) -> bool:
+        try:
+            address = ipaddress.ip_address(value)
+        except ValueError:
+            return False
+        return any(address in network for network in trusted_proxies)
+
+    def rate_limit_client(request: Request) -> str:
+        """Follow forwarded addresses only as far as trusted proxies report them."""
+
+        client = direct_client_ip(request)
+        if not is_trusted_proxy(client):
+            return client
+        forwarded = ",".join(request.headers.getlist("X-Forwarded-For")).split(",")
+        for hop in reversed([value.strip() for value in forwarded]):
+            try:
+                ipaddress.ip_address(hop)
+            except ValueError:
+                break
+            client = hop
+            if not is_trusted_proxy(hop):
+                break
+        return client
+
     def rate_limit_key(scope: str, request: Request) -> str:
-        return f"{scope}:{direct_client_ip(request) or 'unknown'}"
+        return f"{scope}:{rate_limit_client(request) or 'unknown'}"
 
     def enforce_rate_limit(
         request: Request,
@@ -850,8 +1063,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         candidates = [
             str(user.get("username") or "").strip(),
             str(user.get("email") or "").strip(),
-            str(user.get("title") or "").strip(),
-            str(user.get("friendlyName") or "").strip(),
         ]
         seen: set[str] = set()
         normalized: list[str] = []
@@ -876,6 +1087,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     def setup_error_message(error: str | None) -> str | None:
         return {
+            "plex_failed": "Plex sign-in could not be completed. Try again.",
             "plex_public_url_required": "Set WEEBARR_PUBLIC_URL before using Plex setup so Weebarr can send Plex a trusted callback URL.",
             "rate_limited": "Too many recent setup attempts. Wait a moment and try again.",
         }.get((error or "").strip().lower())
@@ -1001,7 +1213,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }:
                 return await call_next(request)
 
-            if path.startswith("/api/") and api_key_authorized(request):
+            try:
+                api_key_valid = path.startswith("/api/") and await api_key_authorized(
+                    request
+                )
+            except HTTPException as exc:
+                return JSONResponse(
+                    status_code=exc.status_code,
+                    content={"detail": exc.detail},
+                    headers=exc.headers,
+                )
+            if api_key_valid:
                 if api_key_path_allowed(path):
                     return await call_next(request)
                 return JSONResponse(
@@ -1027,6 +1249,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 url=f"/login?next={quote(sanitize_next_path(next_path), safe='/%?=&')}"
             )
 
+    class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request: Request, call_next):
+            nonce = secrets.token_urlsafe(16)
+            request.state.csp_nonce = nonce
+            response = await call_next(request)
+            headers = response.headers
+            headers.setdefault("X-Content-Type-Options", "nosniff")
+            headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+            headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+            # The API explorer loads its own scripts from a public CDN.
+            if request.url.path != "/api/docs":
+                headers.setdefault(
+                    "Content-Security-Policy",
+                    "default-src 'self'; "
+                    f"script-src 'self' 'nonce-{nonce}'; "
+                    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                    "font-src 'self' https://fonts.gstatic.com; "
+                    "img-src 'self' data: http: https:; "
+                    "frame-src https://www.youtube-nocookie.com "
+                    "https://www.dailymotion.com; "
+                    "object-src 'none'; base-uri 'self'; form-action 'self'; "
+                    "frame-ancestors 'self'",
+                )
+            return response
+
     app.add_middleware(AuthGateMiddleware)
     app.add_middleware(
         SessionMiddleware,
@@ -1039,6 +1286,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             and initial_settings.public_url.startswith("https://")
         ),
     )
+    app.add_middleware(SecurityHeadersMiddleware)
 
     @app.get("/", include_in_schema=False)
     async def root() -> RedirectResponse:
@@ -1133,16 +1381,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if password != payload.confirm_password:
             raise HTTPException(status_code=400, detail="Passwords do not match.")
 
-        updated = settings_store.save_auth(
-            {
-                "mode": "local",
-                "username": username,
-                "password_hash": hash_secret(password),
-                "session_secret": current_settings().session_secret
-                or generate_session_secret(),
-                "plex_allowed_users": None,
-            }
-        )
+        password_hash = await run_in_threadpool(hash_secret, password)
+        try:
+            updated = settings_store.claim(
+                {
+                    "mode": "local",
+                    "username": username,
+                    "password_hash": password_hash,
+                    "session_secret": session_secret,
+                    "plex_allowed_users": None,
+                }
+            )
+        except AlreadyClaimedError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         set_auth_user(
             request,
             AuthUser(
@@ -1201,7 +1452,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 headers={"Retry-After": str(retry_after)},
             )
 
-        if not verify_local_credentials(
+        if not await run_in_threadpool(
+            verify_local_credentials,
             settings_now,
             username=payload.username,
             password=payload.password,
@@ -1228,10 +1480,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def plex_auth_start(
         request: Request,
         next: str | None = None,
-        setup: bool = False,
     ) -> RedirectResponse:
         settings_now = current_settings()
-        setup_claim = settings_now.setup_required or setup
+        # Only the saved state decides whether this visit can claim the instance.
+        setup_claim = settings_now.setup_required
         if not setup_claim and not settings_now.plex_login_enabled:
             return RedirectResponse(url="/login")
         if not settings_now.public_url:
@@ -1265,9 +1517,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def plex_auth_callback(request: Request) -> RedirectResponse:
         settings_now = current_settings()
         pending = request.session.get("plex_pending")
-        setup_claim = bool(isinstance(pending, dict) and pending.get("setup")) or (
-            settings_now.setup_required
-        )
+        setup_claim = settings_now.setup_required
         if setup_claim and not setup_request_allowed(request):
             request.session.pop("plex_pending", None)
             return RedirectResponse(url="/setup")
@@ -1278,6 +1528,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             not isinstance(pending, dict)
             or not pending.get("id")
             or not pending.get("code")
+            or bool(pending.get("setup")) != setup_claim
         ):
             return RedirectResponse(url="/login?error=plex_pending")
 
@@ -1299,21 +1550,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         user_payload = await fetch_plex_user(settings_now, token=str(auth_token))
         if setup_claim:
-            updated = settings_store.save_auth(
-                {
-                    "mode": "plex",
-                    "username": None,
-                    "password_hash": None,
-                    "session_secret": settings_now.session_secret
-                    or generate_session_secret(),
-                    "plex_allowed_users": plex_allowed_user_values(user_payload),
-                }
-            )
+            allowed_users = plex_allowed_user_values(user_payload)
+            if not allowed_users:
+                return RedirectResponse(url="/setup?error=plex_failed")
+            try:
+                updated = settings_store.claim(
+                    {
+                        "mode": "plex",
+                        "username": None,
+                        "password_hash": None,
+                        "session_secret": session_secret,
+                        "plex_allowed_users": allowed_users,
+                        "plex_account_id": plex_account_id(user_payload) or None,
+                    }
+                )
+            except AlreadyClaimedError:
+                request.session.pop("plex_pending", None)
+                return RedirectResponse(url="/login?error=plex_not_allowed")
             settings_now = updated
             request.session.pop("bootstrap_authorized", None)
         if not plex_user_allowed(settings_now, user_payload):
             request.session.pop("plex_pending", None)
             return RedirectResponse(url="/login?error=plex_not_allowed")
+        account_id = plex_account_id(user_payload)
+        if (
+            settings_now.plex_claimed
+            and not settings_now.plex_account_id
+            and account_id
+        ):
+            settings_store.save_auth({"plex_account_id": account_id})
 
         set_auth_user(request, plex_auth_user(user_payload))
         if settings_now.request_backend_required:
@@ -1324,6 +1589,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/logout", include_in_schema=False)
     async def logout(request: Request) -> RedirectResponse:
+        session_id = str(request.session.get("session_id") or "")
+        if current_auth_user(request) is not None:
+            try:
+                settings_store.revoke_session(
+                    session_id, initial_settings.session_max_age_seconds
+                )
+            except (OSError, ConfigFileError):
+                logger.exception("Could not save the signed-out session")
         clear_auth_session(request)
         return RedirectResponse(url="/login")
 
@@ -1425,11 +1698,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         submitted = payload.model_dump(exclude_unset=True)
         overrides: dict[str, Any] = {}
         if "base_url" in submitted:
-            overrides["base_url"] = (
-                payload.base_url.strip().rstrip("/")
-                if payload.base_url is not None and payload.base_url.strip()
-                else None
-            )
+            overrides["base_url"] = normalize_backend_url(payload.base_url)
         if "api_key" in submitted:
             overrides["api_key"] = (
                 payload.api_key.strip()
@@ -1501,11 +1770,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         submitted = payload.model_dump(exclude_unset=True)
         overrides: dict[str, Any] = {}
         if "base_url" in submitted:
-            overrides["sonarr_base_url"] = (
-                payload.base_url.strip().rstrip("/")
-                if payload.base_url is not None and payload.base_url.strip()
-                else None
-            )
+            overrides["sonarr_base_url"] = normalize_backend_url(payload.base_url)
         if "api_key" in submitted:
             overrides["sonarr_api_key"] = (
                 payload.api_key.strip()
@@ -1549,13 +1814,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return overrides
 
     def persist_request_settings(payload: RequestSettingsPayload) -> Settings:
-        current = current_settings()
+        requests: dict[str, Any] = {}
+        sections: dict[str, dict[str, Any]] = {"request_settings": requests}
         if payload.request_backend is not None:
-            settings_store.save_requests({"backend": payload.request_backend.strip()})
+            requests["backend"] = payload.request_backend.strip()
         if payload.seerr is not None:
-            settings_store.save_seerr(build_seerr_overrides(payload.seerr, current))
+            sections["seerr"] = build_seerr_overrides(payload.seerr, current_settings())
         if payload.sonarr is not None:
-            settings_store.save_requests(build_sonarr_overrides(payload.sonarr))
+            requests.update(build_sonarr_overrides(payload.sonarr))
+        settings_store.save_sections(sections)
         service.clear_cache()
         return current_settings()
 
@@ -1718,18 +1985,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if password != payload.confirm_password:
             raise HTTPException(status_code=400, detail="Passwords do not match.")
 
+        password_hash = await run_in_threadpool(hash_secret, password)
+        # Saving new credentials ends existing sessions, so read this one first.
+        active_user = current_auth_user(request)
         settings_now = current_settings()
         next_mode = "both" if settings_now.uses_plex_auth else "local"
         updated = settings_store.save_auth(
             {
                 "mode": next_mode,
                 "username": username,
-                "password_hash": hash_secret(password),
-                "session_secret": settings_now.session_secret
-                or generate_session_secret(),
+                "password_hash": password_hash,
+                "session_secret": settings_now.session_secret or session_secret,
             }
         )
-        active_user = current_auth_user(request)
         if active_user and active_user.mode == "local":
             set_auth_user(
                 request,
@@ -1750,7 +2018,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         fresh_key = generate_api_key()
         settings_store.save_auth(
             {
-                "api_key_hash": hash_secret(fresh_key),
+                "api_key_hash": hash_api_key(fresh_key),
                 "api_key_preview": masked_preview(fresh_key),
             }
         )
@@ -1774,18 +2042,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             enabled = payload.automation.get("enabledBuckets")
             if enabled is not None:
                 overrides["automation_enabled_buckets"] = enabled
+            current = current_settings()
             interval_days = payload.automation.get("scanIntervalDays")
             interval_hours = payload.automation.get("scanIntervalHours")
-            normalized_days = (
-                int(interval_days)
-                if interval_days is not None
-                else DEFAULT_AUTOMATION_SCAN_INTERVAL_DAYS
-            )
-            normalized_hours = (
-                int(interval_hours)
-                if interval_hours is not None
-                else DEFAULT_AUTOMATION_SCAN_INTERVAL_HOURS
-            )
+            try:
+                normalized_days = (
+                    int(interval_days)
+                    if interval_days is not None
+                    else current.automation_scan_interval_days
+                )
+                normalized_hours = (
+                    int(interval_hours)
+                    if interval_hours is not None
+                    else current.automation_scan_interval_hours
+                )
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Automation cadence must use whole numbers.",
+                ) from exc
             if normalized_days < 0 or normalized_days > 365:
                 raise HTTPException(
                     status_code=400,
@@ -1801,8 +2076,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     status_code=400,
                     detail="Automation cadence must be at least 1 hour.",
                 )
-            overrides["automation_scan_interval_days"] = normalized_days
-            overrides["automation_scan_interval_hours"] = normalized_hours
+            if interval_days is not None:
+                overrides["automation_scan_interval_days"] = normalized_days
+            if interval_hours is not None:
+                overrides["automation_scan_interval_hours"] = normalized_hours
         if payload.theme is not None:
             active_theme_id = payload.theme.get("activeThemeId")
             if active_theme_id is not None:
@@ -1836,6 +2113,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         season = payload.season.upper() if payload.season else None
         if season is not None and season not in {"WINTER", "SPRING", "SUMMER", "FALL"}:
             raise HTTPException(status_code=400, detail="Invalid season")
+        if (season is None) != (payload.year is None):
+            raise HTTPException(
+                status_code=400, detail="Provide both season and year, or neither."
+            )
+        if payload.year is not None and not 1970 <= payload.year <= 2100:
+            raise HTTPException(status_code=400, detail="Invalid year")
         return await run_automation_scan(
             season=season,
             year=payload.year,
@@ -1850,11 +2133,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status_code=400, detail="Theme URL must be http or https."
             )
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                response = await client.get(url)
-            response.raise_for_status()
-            body = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
+            body = await download_theme(url)
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, RecursionError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         updated = save_imported_theme(body)
         return {
@@ -1867,24 +2147,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def import_theme_from_zip(file: UploadFile = File(...)) -> dict[str, Any]:
         if not file.filename or not file.filename.lower().endswith(".zip"):
             raise HTTPException(status_code=400, detail="Upload a .zip theme pack.")
+        payload = await file.read(THEME_ZIP_MAX_BYTES + 1)
+        if len(payload) > THEME_ZIP_MAX_BYTES:
+            raise HTTPException(
+                status_code=413, detail="Theme zip is larger than 5 MB."
+            )
         try:
-            payload = await file.read()
-            with ZipFile(BytesIO(payload)) as archive:
-                theme_members = [
-                    name
-                    for name in archive.namelist()
-                    if name.lower().endswith("theme.json")
-                ]
-                if not theme_members:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="Theme zip must include a theme.json manifest.",
-                    )
-                with archive.open(theme_members[0]) as handle:
-                    body = json.loads(handle.read().decode("utf-8"))
-        except HTTPException:
-            raise
-        except (BadZipFile, OSError, ValueError) as exc:
+            body = read_theme_zip(payload)
+        except (
+            BadZipFile,
+            OSError,
+            RuntimeError,
+            NotImplementedError,
+            ValueError,
+            zlib.error,
+        ) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         updated = save_imported_theme(body)
         return {
@@ -1922,7 +2199,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.put("/api/settings/seerr")
     async def save_seerr_settings(payload: ConnectionPayload) -> dict[str, Any]:
         current = current_settings()
-        updated = settings_store.save_seerr(build_seerr_overrides(payload, current))
+        try:
+            updated = settings_store.save_seerr(build_seerr_overrides(payload, current))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         service.clear_cache()
         return {
             "success": True,
@@ -1935,8 +2215,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         season: str = Query(..., pattern="^(WINTER|SPRING|SUMMER|FALL)$"),
         year: int = Query(..., ge=1970, le=2100),
         per_page: int = Query(default=48, ge=1, le=80, alias="perPage"),
+        refresh: bool = False,
     ) -> dict[str, Any]:
         try:
+            if refresh:
+                service.clear_status_cache()
             await maybe_run_scheduled_automation()
             payload = await service.seasonal_anime(
                 season=season.upper(),

@@ -2892,6 +2892,7 @@ body[data-theme-palette="monochrome"] .rank-chip {
   border-color: var(--green);
 }
 
+.dot-status.declined,
 .dot-status.season_missing,
 .dot-status.missing_mapping {
   color: #f3b661;

@@ -10,8 +10,13 @@ services:
       # Optional one-time bootstrap secret for intentionally claiming a brand-new
       # public instance. Leave blank for local-only first-run setup.
       WEEBARR_BOOTSTRAP_TOKEN: ${WEEBARR_BOOTSTRAP_TOKEN:-}
+      # Your proxy's IP or CIDR, so sign-in limits apply to each visitor.
+      WEEBARR_TRUSTED_PROXIES: ${WEEBARR_TRUSTED_PROXIES:-}
+      # Host user and group that own ./config.
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
       SEERR_BASE_URL: ${SEERR_BASE_URL:-http://seerr:5055}
-      SEERR_API_KEY: ${SEERR_API_KEY:-change-me}
+      SEERR_API_KEY: ${SEERR_API_KEY:-}
       SEERR_REQUEST_SEASONS: ${SEERR_REQUEST_SEASONS:-all}
       ANILIST_CACHE_TTL_SECONDS: ${ANILIST_CACHE_TTL_SECONDS:-21600}
       SEERR_CACHE_TTL_SECONDS: ${SEERR_CACHE_TTL_SECONDS:-900}
