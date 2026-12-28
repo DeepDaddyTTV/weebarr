@@ -5900,6 +5900,8 @@ body.compact-preview .spotlight {
 
   .side-strip body.right-navigation {
     --rail-space: var(--side-strip-width);
+    /* The battery ring can end 186px down, once iOS adds a privacy icon above the clock. */
+    --side-strip-status: 208px;
   }
 
   .side-strip-extended body {
@@ -5921,8 +5923,18 @@ body.compact-preview .spotlight {
     padding-right: calc(var(--side-strip-width) + 18px);
   }
 
+  /* Without these effects, the close button stays put while the drawer scrolls. */
+  .side-strip body.right-navigation.mobile-nav-open .sidebar {
+    transform: none;
+    backdrop-filter: none;
+  }
+
   .side-strip body.right-navigation .sidebar .mobile-drawer-close {
-    right: calc(var(--side-strip-width) + 14px);
+    position: fixed;
+    top: var(--side-strip-status);
+    right: 24px;
+    width: 48px;
+    height: 48px;
   }
 
   .side-strip .right-navigation .connection-modal {
@@ -5954,7 +5966,7 @@ body.compact-preview .spotlight {
 
   .side-strip-left body.right-navigation .sidebar .mobile-drawer-close {
     right: auto;
-    left: calc(var(--side-strip-width) + 14px);
+    left: 24px;
     transform: none;
   }
 
@@ -5976,6 +5988,14 @@ body.compact-preview .spotlight {
 
   .side-strip .right-navigation .mobile-app-bar .nav-list {
     gap: 4px;
+  }
+
+  .side-strip .right-navigation .mobile-app-bar :is(.nav-item, .mobile-menu-toggle) {
+    min-height: 44px;
+  }
+
+  .side-strip body.right-navigation .sidebar .mobile-drawer-close {
+    height: 44px;
   }
 }
 

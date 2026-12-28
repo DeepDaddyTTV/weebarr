@@ -19,9 +19,6 @@
 
   const STRIP_WIDTH = 84;
   const MIN_STRIP_WIDTH = 64;
-  // Vertical space iOS keeps for the clock, status icons, and camera.
-  const OUTER_STATUS_HEIGHT = 169;
-  const INNER_STATUS_HEIGHT = 119;
   const COVER_SETTLE_MS = 150;
   const CONFIRM_MS = 600;
   const RETRY_MS = 700;
@@ -113,12 +110,7 @@
     root.classList.toggle("side-strip-left", strip?.side === "left");
     root.classList.toggle("side-strip-extended", Boolean(strip && extended));
     if (!strip) return;
-    const outer = Math.max(window.innerWidth, window.innerHeight) <= 678;
     root.style.setProperty("--side-strip-width", `${strip.width}px`);
-    root.style.setProperty(
-      "--side-strip-status",
-      `${outer ? OUTER_STATUS_HEIGHT : INNER_STATUS_HEIGHT}px`,
-    );
   }
 
   function confirmExtension() {
@@ -190,13 +182,13 @@
   // controls there. Pass those taps on, and leave any that arrive normally alone.
   let tap = null;
 
-  function railControlAt(x, y) {
-    const rail = document.querySelector(".mobile-app-bar");
-    if (!rail || rail.inert || document.querySelector(".connection-modal:not([hidden])")) {
-      return null;
-    }
+  function stripControlAt(x, y) {
+    if (document.querySelector(".connection-modal:not([hidden])")) return null;
+    const controls = document.body.classList.contains("mobile-nav-open")
+      ? ".mobile-drawer-close"
+      : ".mobile-app-bar :is(a, button)";
     return (
-      Array.from(rail.querySelectorAll("a, button")).find((control) => {
+      Array.from(document.querySelectorAll(controls)).find((control) => {
         const box = control.getBoundingClientRect();
         return (
           box.width > 0 && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
@@ -211,7 +203,7 @@
       tap = null;
       if (!root.classList.contains("side-strip-extended") || event.touches.length !== 1) return;
       const touch = event.touches[0];
-      const control = railControlAt(touch.clientX, touch.clientY);
+      const control = stripControlAt(touch.clientX, touch.clientY);
       if (!control || control.contains(event.target)) return;
       tap = { control, x: touch.clientX, y: touch.clientY };
     },
