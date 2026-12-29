@@ -1239,6 +1239,14 @@ function setFilterOpen(open) {
   els.filterButton.setAttribute("aria-expanded", String(open));
 }
 
+async function seasonLoadError(response) {
+  if (response.status === 401) return "Your sign-in has ended. Reload the page to sign in again.";
+  const payload = await response.json().catch(() => null);
+  return typeof payload?.detail === "string" && payload.detail
+    ? payload.detail
+    : "Try again in a few minutes.";
+}
+
 let seasonLoadId = 0;
 
 async function loadSeason({ refresh = false } = {}) {
@@ -1248,10 +1256,15 @@ async function loadSeason({ refresh = false } = {}) {
   els.refreshLabel.textContent = "Loading…";
   els.spotlight.hidden = true;
   els.sections.innerHTML = `<div class="loading" role="status">Loading ${state.season.toLowerCase()} ${state.year} anime from AniList, Jikan, and ${activeRequestBackendName()}...</div>`;
+  let reason = "Weebarr could not be reached. Check your connection, then try again.";
   try {
     const url = `/api/seasonal?season=${encodeURIComponent(state.season)}&year=${encodeURIComponent(state.year)}&perPage=48${refresh ? "&refresh=true" : ""}`;
     const response = await fetch(url);
-    if (!response.ok) throw new Error(await response.text());
+    reason = "Try again in a few minutes.";
+    if (!response.ok) {
+      reason = await seasonLoadError(response);
+      throw new Error(reason);
+    }
     const data = await response.json();
     if (loadId !== seasonLoadId) return;
     state.seasonStatus = "ready";
@@ -1260,8 +1273,9 @@ async function loadSeason({ refresh = false } = {}) {
     renderAll();
   } catch (error) {
     if (loadId !== seasonLoadId) return;
+    console.error("Season list failed to load", error);
     state.seasonStatus = "error";
-    els.sections.innerHTML = `<div class="empty-state" role="alert">Failed to load seasonal anime. ${escapeHtml(error.message)}</div>`;
+    els.sections.innerHTML = `<div class="empty-state" role="alert">The season list did not load. ${escapeHtml(reason)}</div>`;
   } finally {
     if (loadId === seasonLoadId) {
       els.refresh.removeAttribute("aria-busy");

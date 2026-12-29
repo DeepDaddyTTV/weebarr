@@ -909,6 +909,26 @@ def test_scans_leave_uncertain_titles_for_the_owner(tmp_path, monkeypatch, state
     assert (result["skipped"], result["failed"]) == (1, 0)
 
 
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        (httpx.Response(429, text="slow down"), "AniList is getting too many requests"),
+        (httpx.Response(500, text="<html>"), "Weebarr could not get the list"),
+        ({"errors": [{"message": "raw failure"}]}, "Something went wrong"),
+    ],
+)
+def test_season_list_failures_use_plain_messages(tmp_path, backend, failure, message):
+    backend.routes["graphql.anilist.co"] = failure
+    client = client_for(create_app(settings_for(tmp_path, **SEERR)))
+    login(client)
+    response = client.get("/api/seasonal?season=FALL&year=2026")
+    assert response.status_code == 502
+    detail = response.json()["detail"]
+    assert detail.startswith(message)
+    for raw in ("http", "<", "raw failure", "error '"):
+        assert raw not in detail
+
+
 # Desktop
 
 

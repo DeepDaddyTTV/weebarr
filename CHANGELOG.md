@@ -2,6 +2,12 @@
 
 All notable changes to Weebarr will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- When the season list cannot load, Weebarr now says what happened and what to do instead of showing the raw server reply.
+
 ## [0.4.0] - 2026-12-28
 
 This release fixes security problems. Update as soon as you can, and back up `/config` first.

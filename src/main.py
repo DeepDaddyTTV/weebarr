@@ -102,6 +102,20 @@ API_KEY_ALLOWED_PATHS = {
 }
 
 
+def season_error_message(exc: Exception) -> str:
+    """Explain a failed season lookup without exposing the raw error."""
+
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+        return "AniList is getting too many requests. Wait a minute, then try again."
+    if isinstance(exc, httpx.TimeoutException):
+        return "AniList took too long to answer. Try again in a few minutes."
+    if isinstance(exc, httpx.HTTPError):
+        return (
+            "Weebarr could not get the list from AniList. Try again in a few minutes."
+        )
+    return "Something went wrong. Try again, and check the Weebarr logs if it keeps happening."
+
+
 class RequestPayload(BaseModel):
     """Payload accepted by Weebarr before forwarding to Seerr."""
 
@@ -2261,9 +2275,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 season=season.upper(),
                 year=year,
             )
+        except ConfigFileError:
+            raise
         except Exception as exc:
             logger.exception("seasonal lookup failed")
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=502, detail=season_error_message(exc)
+            ) from exc
 
     @app.get("/api/anime/{anime_id}/characters")
     async def anime_characters(anime_id: int) -> dict[str, Any]:
