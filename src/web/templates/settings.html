@@ -11,9 +11,10 @@
     <link rel="icon" href="/static/img/weebarr-mark.svg?v={{ asset_version }}" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/static/img/weebarr-pwa-180.png?v={{ asset_version }}" />
     <link rel="stylesheet" href="/static/css/weebarr.css?v={{ asset_version }}" />
+    <link rel="stylesheet" href="/static/css/elegance.css?v={{ asset_version }}" />
     <script src="/static/js/side-strip.js?v={{ asset_version }}"></script>
   </head>
-  <body data-theme="dark" data-page="settings">
+  <body data-theme="dark" data-theme-palette="{{ weebarr.theme.activeThemeId }}" data-page="settings">
     {% import "navigation.html" as navigation %}
     {{ navigation.mobile_header('settings', asset_version) }}
     <div class="app-shell">
@@ -148,7 +149,7 @@
                 <div class="settings-subpanel">
                   <div class="settings-subheading">
                     <h3>Theme Mode</h3>
-                    <p>Dark, Light, and System are local to this browser. The active named theme is shared across the Weebarr instance.</p>
+                    <p>Dark, Light, and System are local to this browser. The active theme is shared across the Weebarr instance.</p>
                   </div>
                   <div class="settings-theme-picker" aria-label="Theme controls">
                     <button type="button" class="active" data-theme-choice="dark" title="Use Weebarr dark mode"><span class="theme-glyph theme-glyph-dark" aria-hidden="true"></span>Dark<i></i></button>
@@ -158,7 +159,7 @@
 
                   <div class="form-grid theme-stack">
                     <label class="full-width">
-                      <span>Named Theme</span>
+                      <span>Theme</span>
                       <div class="ui-select" data-ui-select="settingsActiveThemeId">
                         <select id="settingsActiveThemeId" name="activeThemeId">
                           {% for theme in weebarr.theme.themes %}
@@ -171,7 +172,7 @@
                         </button>
                         <div id="settingsActiveThemeIdMenu" class="ui-select-menu" role="listbox" hidden></div>
                       </div>
-                      <small>Select a built-in palette or one of the imported community themes.</small>
+                      <small>Select a built-in theme or one of the imported community themes.</small>
                     </label>
 
                     <div id="themeDescriptionCard" class="settings-note full-width">

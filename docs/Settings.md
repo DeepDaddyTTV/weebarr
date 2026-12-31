@@ -42,15 +42,18 @@ Options:
 
 This is browser-local. Changing it on one device does not necessarily change it everywhere else.
 
-### Named Theme
+### Theme
 
-Named Theme controls the theme used by the Weebarr instance.
+Theme controls the look of the Weebarr instance. Everyone who uses it sees the same theme.
 
 Built-in themes include:
 
 - `Neon Lights`
 - `Monochrome`
 - `Color Picker`
+- `Elegance`
+
+Elegance uses the Neon Lights colors on a flat background, with no glow or panels. The Seasonal page shows a plain list, and details open when you choose a title. Use the **List** and **Posters** switch on that page to change the view. Each browser remembers its own choice.
 
 Imported themes appear here after they are added successfully.
 
@@ -310,7 +313,7 @@ Most Weebarr settings are saved in the mounted `/config` volume as JSON.
 
 This includes:
 
-- named theme
+- theme
 - strict monitoring
 - automation cadence
 - request backend settings

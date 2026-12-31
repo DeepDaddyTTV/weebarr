@@ -70,8 +70,10 @@ const els = {
     airingSoon: document.querySelector("#statAiringSoon"),
   },
   statCards: [...document.querySelectorAll("[data-stat-filter]")],
+  libraryViewButtons: [...document.querySelectorAll("[data-library-view-choice]")],
 };
 
+const libraryViewKey = "weebarr-library-view";
 const compactDetailsMedia = window.matchMedia("(max-width: 900px)");
 const forceCompactPreview = new URLSearchParams(window.location.search).get("compactPreview") === "1";
 const customSelectRoots = [...document.querySelectorAll("[data-ui-select]")];
@@ -126,6 +128,25 @@ async function readError(response) {
   } catch {
     return text;
   }
+}
+
+function isElegance() {
+  return document.body.dataset.themePalette === "elegance";
+}
+
+function readLibraryView() {
+  try {
+    return localStorage.getItem(libraryViewKey) === "posters" ? "posters" : "list";
+  } catch {
+    return "list";
+  }
+}
+
+function setLibraryView(view) {
+  document.body.dataset.libraryView = view;
+  els.libraryViewButtons.forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.libraryViewChoice === view));
+  });
 }
 
 function isCompactDetails() {
@@ -591,7 +612,8 @@ function syncSelectedItem(items) {
   if (selected && items.some((item) => String(item.id) === String(selected.id))) {
     return selected;
   }
-  if (state.spotlightDismissed) {
+  // Elegance opens details only when a title is picked.
+  if (state.spotlightDismissed || isElegance()) {
     state.selectedId = null;
     return null;
   }
@@ -1156,7 +1178,7 @@ function renderSpotlight(item) {
     els.spotlight.hidden = true;
     return;
   }
-  if (isCompactDetails()) {
+  if (isCompactDetails() || (!item && isElegance())) {
     els.spotlight.hidden = true;
     return;
   }
@@ -1221,7 +1243,7 @@ function renderAll() {
 
 function toggleSelectedItem(clickedId) {
   state.spotlightDismissed = false;
-  if (isCompactDetails() && state.selectedId === clickedId) {
+  if ((isCompactDetails() || isElegance()) && state.selectedId === clickedId) {
     state.selectedId = null;
   } else {
     state.selectedId = clickedId;
@@ -1913,6 +1935,19 @@ els.filterMenu.addEventListener("click", (event) => {
   resetPage();
   setFilterOpen(false);
   renderAll();
+});
+
+setLibraryView(readLibraryView());
+els.libraryViewButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    const view = button.dataset.libraryViewChoice;
+    setLibraryView(view);
+    try {
+      localStorage.setItem(libraryViewKey, view);
+    } catch {
+      // The view still changes for this visit when browser storage is off.
+    }
+  });
 });
 
 els.statCards.forEach((card) => {

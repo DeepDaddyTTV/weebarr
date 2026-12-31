@@ -11,9 +11,10 @@
     <link rel="icon" href="/static/img/weebarr-mark.svg?v={{ asset_version }}" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/static/img/weebarr-pwa-180.png?v={{ asset_version }}" />
     <link rel="stylesheet" href="/static/css/weebarr.css?v={{ asset_version }}" />
+    <link rel="stylesheet" href="/static/css/elegance.css?v={{ asset_version }}" />
     <script src="/static/js/side-strip.js?v={{ asset_version }}"></script>
   </head>
-  <body data-theme="dark" data-page="{{ page_name }}">
+  <body data-theme="dark" data-theme-palette="{{ weebarr.theme.activeThemeId }}" data-page="{{ page_name }}">
     {% if page_name == "seasonal" %}
     <section class="mobile-brand-hero" aria-label="Weebarr">
       <span class="wordmark-swap mobile-brand-wordmark" role="img" aria-label="Weebarr">
@@ -111,6 +112,13 @@
             {% endif %}
           </div>
         </header>
+
+        {% if page_name == "seasonal" %}
+        <div class="view-switch" role="group" aria-label="View">
+          <button type="button" data-library-view-choice="list" aria-pressed="true">List</button>
+          <button type="button" data-library-view-choice="posters" aria-pressed="false">Posters</button>
+        </div>
+        {% endif %}
 
         <section class="stats-grid" aria-label="Season stats">
           <button

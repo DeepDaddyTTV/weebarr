@@ -4,6 +4,15 @@ All notable changes to Weebarr will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Elegance**, a plain theme with a flat background and no glow or panels. Choose it in **Settings → Weebarr → Theme**.
+- A **List** and **Posters** switch on the Seasonal page in Elegance. Each browser remembers its own choice.
+
+### Changed
+
+- **Named Theme** in Settings is now called **Theme**.
+
 ### Fixed
 
 - When the season list cannot load, Weebarr now says what happened and what to do instead of showing the raw server reply.

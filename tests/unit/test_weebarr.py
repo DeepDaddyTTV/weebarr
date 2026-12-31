@@ -167,7 +167,7 @@ def test_settings_page_renders(tmp_path):
     assert 'data-settings-tab="api"' in response.text
     assert 'data-settings-tab="connections"' in response.text
     assert "Season Auto-Requests" in response.text
-    assert "Named Theme" in response.text
+    assert "<span>Theme</span>" in response.text
     assert "Automation API Key" in response.text
     assert 'data-ui-select="settingsRequestBackend"' in response.text
     assert 'data-ui-select="settingsRequestSeasons"' in response.text
@@ -2750,3 +2750,38 @@ def test_light_mode_uses_readable_accent_text():
         assert f'"--{name}-ink": accentInk(tokens.{name}, mode)' in script
         assert f"  color: var(--{name});" not in styles
     assert "--pink-fill: #d81b5c;" in styles
+
+
+def test_elegance_theme_is_built_in_and_applies_to_the_app_pages(tmp_path):
+    client = authenticated_client(tmp_path)
+
+    themes = client.get("/api/settings/weebarr").json()["theme"]["themes"]
+    by_id = {theme["id"]: theme for theme in themes}
+    assert by_id["elegance"]["name"] == "Elegance"
+    assert by_id["elegance"]["tokens"] == by_id["neon-lights"]["tokens"]
+    assert 'data-theme-palette="neon-lights"' in client.get("/seasonal").text
+
+    saved = client.put(
+        "/api/settings/weebarr", json={"theme": {"activeThemeId": "elegance"}}
+    )
+    assert saved.status_code == 200
+    assert saved.json()["weebarr"]["theme"]["activeThemeId"] == "elegance"
+
+    for path in ("/seasonal", "/requests", "/settings"):
+        page = client.get(path).text
+        assert 'data-theme-palette="elegance"' in page
+        assert "/static/css/elegance.css" in page
+        assert ("data-library-view-choice" in page) is (path == "/seasonal")
+    assert client.get("/static/css/elegance.css").status_code == 200
+
+
+def test_saved_import_cannot_duplicate_the_elegance_theme(tmp_path):
+    tokens = Settings().theme_catalog[0]["tokens"]
+    settings = Settings(
+        theme_imports={
+            "elegance": {"id": "elegance", "name": "My Elegance", "tokens": tokens}
+        }
+    )
+
+    names = [t["name"] for t in settings.theme_catalog if t["id"] == "elegance"]
+    assert names == ["Elegance"]

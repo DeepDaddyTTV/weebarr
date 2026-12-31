@@ -240,6 +240,7 @@ Weebarr includes built-in themes:
 - `Neon Lights`
 - `Monochrome`
 - `Color Picker`
+- `Elegance`, a plain list or poster view with no glow or panels
 
 It can also import community themes, but only as validated theme token packs.
 
@@ -249,7 +250,7 @@ Theme imports are not raw CSS or JavaScript. That keeps themes safer and easier 
 
 Weebarr is responsive on phones and tablets.
 
-On the mobile Seasonal page, the large centered Weebarr logo and version appear first. The hamburger button opens a full-screen navigation drawer with the main sections, theme controls, connection status, and sign-out action. Once you scroll past the logo, the smaller top-bar mark appears so navigation still feels anchored without taking over the page.
+On the mobile Seasonal page, the large centered Weebarr logo and version appear first. The hamburger button opens a full-screen navigation drawer with the main sections, theme controls, connection status, and sign-out action. Once you scroll past the logo, the smaller top-bar mark appears so navigation still feels anchored without taking over the page. In the Elegance theme, the top bar shows the small mark from the start.
 
 On mobile Settings, the desktop tab row becomes a single section dropdown. Pick a section such as `Authentication`, `API`, or `Connections`, and Weebarr shows that panel using the full screen width.
 

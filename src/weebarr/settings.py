@@ -259,6 +259,18 @@ DEFAULT_THEME_LIBRARY = {
         },
     },
 }
+# Elegance changes the layout, in elegance.css, and keeps the Neon Lights colors.
+DEFAULT_THEME_LIBRARY["elegance"] = {
+    "id": "elegance",
+    "name": "Elegance",
+    "description": (
+        "A plain list or poster grid on a flat background, with no glow or panels. "
+        "Uses the Neon Lights colors."
+    ),
+    "builtIn": True,
+    "editable": False,
+    "tokens": deepcopy(DEFAULT_THEME_LIBRARY["neon-lights"]["tokens"]),
+}
 
 
 def _optional_int(value: str | None) -> int | None:
@@ -533,10 +545,12 @@ def _theme_catalog(
         }
     )
     catalog.append(deepcopy(DEFAULT_THEME_LIBRARY["monochrome"]))
+    catalog.append(deepcopy(DEFAULT_THEME_LIBRARY["elegance"]))
     for theme in sorted(
         (imported or {}).values(), key=lambda item: item["name"].lower()
     ):
-        catalog.append(deepcopy(theme))
+        if theme["id"] not in DEFAULT_THEME_LIBRARY:
+            catalog.append(deepcopy(theme))
     return catalog
 
 
