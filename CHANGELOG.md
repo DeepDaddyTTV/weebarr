@@ -11,7 +11,7 @@ All notable changes to Weebarr will be documented in this file.
 
 ### Changed
 
-- **Named Theme** in Settings is now called **Theme**.
+- **Named Theme** in Settings is now called **Theme**, and a theme is saved as soon as you pick it. Before, it went back to the old theme on the next page unless you also pressed **Save Weebarr Settings**.
 
 ### Fixed
 

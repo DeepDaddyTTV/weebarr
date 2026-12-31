@@ -46,6 +46,8 @@ This is browser-local. Changing it on one device does not necessarily change it 
 
 Theme controls the look of the Weebarr instance. Everyone who uses it sees the same theme.
 
+A theme is saved as soon as you pick it. Color Picker colors are saved with `Save Weebarr Settings`.
+
 Built-in themes include:
 
 - `Neon Lights`

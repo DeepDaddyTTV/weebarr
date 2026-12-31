@@ -2785,3 +2785,22 @@ def test_saved_import_cannot_duplicate_the_elegance_theme(tmp_path):
 
     names = [t["name"] for t in settings.theme_catalog if t["id"] == "elegance"]
     assert names == ["Elegance"]
+
+
+def test_picking_a_theme_keeps_other_settings_and_loaded_titles(tmp_path, monkeypatch):
+    cleared = []
+    monkeypatch.setattr(
+        "src.weebarr.services.WeebarrService.clear_cache",
+        lambda self: cleared.append(True),
+    )
+    client = authenticated_client(tmp_path)
+    client.put("/api/settings/weebarr", json={"contentFilterMode": "show_all"})
+    cleared.clear()
+
+    saved = client.put(
+        "/api/settings/weebarr", json={"theme": {"activeThemeId": "monochrome"}}
+    ).json()["weebarr"]
+
+    assert saved["theme"]["activeThemeId"] == "monochrome"
+    assert saved["contentFilterMode"] == "show_all"
+    assert cleared == []

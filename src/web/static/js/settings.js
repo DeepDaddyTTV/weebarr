@@ -1200,7 +1200,50 @@ function localAccountPayload() {
   };
 }
 
+let savedThemeId = state.weebarr?.theme?.activeThemeId;
+let themeSaves = Promise.resolve();
+let themeSaveCount = 0;
+
+function showSelectedTheme(activeThemeId) {
+  state.weebarr = {
+    ...state.weebarr,
+    theme: { ...(state.weebarr?.theme || {}), activeThemeId },
+  };
+  updateThemeControls();
+}
+
+// Saves run in order, so the last theme picked is the one that stays.
+function saveSelectedTheme(activeThemeId) {
+  themeSaveCount += 1;
+  const save = themeSaveCount;
+  themeSaves = themeSaves.then(async () => {
+    try {
+      const response = await fetch("/api/settings/weebarr", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: { activeThemeId } }),
+        keepalive: true,
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      savedThemeId = activeThemeId;
+      if (save !== themeSaveCount) return;
+      clearBanner(els.weebarrBanner);
+      toast("Theme saved.");
+    } catch (error) {
+      if (save !== themeSaveCount) return;
+      showSelectedTheme(savedThemeId);
+      showBanner(
+        els.weebarrBanner,
+        `Could not save the theme. ${error.message}`,
+        "error",
+      );
+      toast("Could not save the theme.");
+    }
+  });
+}
+
 async function refreshSettings() {
+  const themeSavesBefore = themeSaveCount;
   const [weebarrResponse, connectionResponse, accessResponse] = await Promise.all([
     fetch("/api/settings/weebarr"),
     fetch("/api/settings/requests"),
@@ -1209,13 +1252,18 @@ async function refreshSettings() {
   if (!weebarrResponse.ok) throw new Error(await readError(weebarrResponse));
   if (!connectionResponse.ok) throw new Error(await readError(connectionResponse));
   if (!accessResponse.ok) throw new Error(await readError(accessResponse));
-  updateWeebarr(await weebarrResponse.json());
+  const weebarr = await weebarrResponse.json();
+  // Keep a theme picked while these settings were loading.
+  if (themeSaveCount !== themeSavesBefore) weebarr.theme = state.weebarr.theme;
+  else savedThemeId = weebarr.theme?.activeThemeId;
+  updateWeebarr(weebarr);
   updateConnection(await connectionResponse.json());
   updateAccess(await accessResponse.json());
 }
 
 async function saveWeebarr(event) {
   event.preventDefault();
+  await themeSaves;
   clearBanner(els.weebarrBanner);
   const response = await fetch("/api/settings/weebarr", {
     method: "PUT",
@@ -1226,6 +1274,7 @@ async function saveWeebarr(event) {
     throw new Error(await readError(response));
   }
   const result = await response.json();
+  savedThemeId = result.weebarr?.theme?.activeThemeId || savedThemeId;
   updateWeebarr(result.weebarr || {});
   showBanner(
     els.weebarrBanner,
@@ -1711,14 +1760,9 @@ if (els.sonarrValidateButton) {
 
 if (els.activeThemeId) {
   els.activeThemeId.addEventListener("change", () => {
-    state.weebarr = {
-      ...state.weebarr,
-      theme: {
-        ...(state.weebarr.theme || {}),
-        activeThemeId: els.activeThemeId.value,
-      },
-    };
-    updateThemeControls();
+    const activeThemeId = els.activeThemeId.value;
+    showSelectedTheme(activeThemeId);
+    saveSelectedTheme(activeThemeId);
   });
 }
 

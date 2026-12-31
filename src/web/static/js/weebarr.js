@@ -2060,6 +2060,21 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+// Back and Forward can restore a page from before the theme changed.
+window.addEventListener("pageshow", async (event) => {
+  if (!event.persisted) return;
+  try {
+    const response = await fetch("/api/settings/weebarr");
+    if (!response.ok) return;
+    const { theme } = await response.json();
+    state.weebarr = { ...state.weebarr, theme };
+    applyTheme();
+    renderAll();
+  } catch {
+    // Keep the restored page as it is.
+  }
+});
+
 window.weebarrToggleSelect = toggleSelectedItem;
 applyTheme();
 if (window.WeebarrTheme) {

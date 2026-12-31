@@ -2136,7 +2136,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             updated = settings_store.save_weebarr(overrides)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        service.clear_cache()
+        if overrides.keys() - {"active_theme_id", "color_picker_tokens"}:
+            service.clear_cache()
         automation_result = None
         if payload.automation_start_current_season:
             season, year = service.current_season()
